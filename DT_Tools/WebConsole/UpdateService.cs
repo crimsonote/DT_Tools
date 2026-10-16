@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -78,11 +78,16 @@ namespace DT_Tools.WebConsole
         /// force=false 走缓存；force=true 绕过缓存
         /// 立即请求 GitHub（手动检查）。GitHub 拉取在持锁内同步进行——并发的状态轮询
         /// 会排队等结果，与 SteamApi 的锁内请求策略一致。
+        /// <see cref="WebConsoleOptions.AutoUpdateCheck"/> 关闭时，**自动**路径既不请求 GitHub
+        /// 也不提示（省掉每 3 分钟一次的轮询，徽标/气泡不再出现）；手动检查（force=true）不受影响。
         /// </remarks>
         /// <param name="force">为 true 时绕过缓存，立即请求 GitHub。</param>
         /// <returns>状态 JSON 对象。</returns>
         public static object GetStatus(bool force)
         {
+            if (!force && !WebConsoleOptions.AutoUpdateCheck)
+                return BuildStatus(promptAllowed: false);   // 关闭自动提示：不请求、也不报"有新版本"
+
             lock (Gate)
             {
                 bool expired = _cached == null || DateTime.UtcNow - _checkedAt >= CacheTtl;
@@ -109,7 +114,7 @@ namespace DT_Tools.WebConsole
                         }
                     }
                 }
-                return BuildStatus();
+                return BuildStatus(promptAllowed: true);
             }
         }
 
@@ -176,10 +181,16 @@ namespace DT_Tools.WebConsole
             }
         }
 
-        private static object BuildStatus()
+        // ---- 状态组装 ----
+
+        /// <summary>
+        /// 组装状态 JSON。<paramref name="promptAllowed"/> = false 时强制 <c>hasUpdate=false</c>：
+        /// 关了自动提示后，即使缓存里还留着上次手动检查的结果，也不该因此弹出更新徽标。
+        /// </summary>
+        private static object BuildStatus(bool promptAllowed)
         {
             bool hasUpdate = false;
-            if (_cached != null)
+            if (promptAllowed && _cached != null)
                 hasUpdate = IsNewer(_cached.TagName, CurrentVersion);
             return new
             {
