@@ -14,8 +14,8 @@ namespace DT_Tools.Features.EmoteActions
 {
     /// <summary>
     /// 未实装动作（原 DT_EmoteActions v1.0.0 移植）：
-    /// 1. 本地播放（Managers.Update Postfix）：存活、可控制、非聊天/表情界面、待机（Idle/Run）且未在播动作时，按 HiKey / ProposalKey / SwimKey 经 Player.PlayDeadlyTrickAnim（0.1.17a Player.cs:1346）播放骨骼动画（13_Hi / 9_Proposal / 15_Swimming）；播完、移动或状态变化时 EndDeadlyTrickAnim（Player.cs:1352）还原。
-    /// 2. 动作同步：触发成功后经聊天通道广播零宽前缀指令（如 "\u200B（挥手）"）；接收端 patch VoiceManager.EnqueueNormalChat（0.1.16b VoiceManager.cs:1338（待核对））识别指令，拦截显示并对对应玩家播放同样动画。未装本 mod 的玩家只看到“（挥手）”等友好文本，房主无需开启。
+    /// 1. 本地播放（Managers.Update Postfix）：存活、可控制、非聊天/表情界面、待机（Idle/Run）且未在播动作时，按 HiKey / ProposalKey / SwimKey 经 Player.PlayDeadlyTrickAnim（0.1.18c Player.cs:1346）播放骨骼动画（13_Hi / 9_Proposal / 15_Swimming）；播完、移动或状态变化时 EndDeadlyTrickAnim（Player.cs:1352）还原。
+    /// 2. 动作同步：触发成功后经聊天通道广播零宽前缀指令（如 "\u200B（挥手）"）；接收端 patch VoiceManager.EnqueueNormalChat（0.1.18c VoiceManager.cs:1319）识别指令，拦截显示并对对应玩家播放同样动画。未装本 mod 的玩家只看到“（挥手）”等友好文本，房主无需开启。
     /// 键位全部走配置（KeyCode，None=关闭）；聊天输入框聚焦时跳过（防误触）。默认 H / Y / 无。
     /// </summary>
     internal static class Patches

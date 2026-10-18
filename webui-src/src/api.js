@@ -53,6 +53,8 @@ export const API = {
     + '/api/log/ws',
   commands: () => request('/api/commands'),
   steamPlayers: () => request('/api/steam/players'),
+  /** 游戏新闻（Steam 新闻 RSS，后端中转）。lang 须为白名单内的 Steam 语言代码。 */
+  steamNews: (lang) => request('/api/steam/news?lang=' + encodeURIComponent(lang)),
 
   // 更新检测与下载（数据源 GitHub Releases latest；status 走后端 3 分钟缓存，
   // check 手动绕过缓存，download 启动后台下载、进度经 status 轮询）
@@ -101,8 +103,9 @@ export const API = {
 
   // 随身MP3（服务端播放器：本地出声 + 可选混入麦克风；歌单在 BepInEx/config/DT_Tools/mp3/ 持久化）
   mp3State: () => request('/api/mp3/state'),
-  mp3Play: (path) => post('/api/mp3/play', { path }),
-  mp3Index: (index) => post('/api/mp3/index', { index }),
+  // listId 缺省时后端使用当前歌单；传入则只作用于该歌单（undefined 会被 JSON 忽略）
+  mp3Play: (path, listId) => post('/api/mp3/play', { path, listId }),
+  mp3Index: (index, listId) => post('/api/mp3/index', { index, listId }),
   mp3Next: (delta = 1) => post('/api/mp3/next', { delta }),
   mp3Pause: () => post('/api/mp3/pause'),
   mp3Resume: () => post('/api/mp3/resume'),
@@ -112,10 +115,32 @@ export const API = {
   mp3Mic: (enabled) => post('/api/mp3/mic', { enabled }),
   mp3Local: (enabled) => post('/api/mp3/local', { enabled }),
   mp3Mode: (mode) => post('/api/mp3/mode', { mode }),
-  mp3PlaylistAdd: (path) => post('/api/mp3/playlist/add', { path }),
-  mp3PlaylistRemove: (index) => post('/api/mp3/playlist/remove', { index }),
-  mp3PlaylistMove: (from, to) => post('/api/mp3/playlist/move', { from, to }),
-  mp3PlaylistClear: () => post('/api/mp3/playlist/clear'),
+  mp3PlaylistAdd: (path, listId) => post('/api/mp3/playlist/add', { path, listId }),
+  mp3PlaylistRemove: (index, listId) => post('/api/mp3/playlist/remove', { index, listId }),
+  mp3PlaylistMove: (from, to, listId) => post('/api/mp3/playlist/move', { from, to, listId }),
+  mp3PlaylistClear: (listId) => post('/api/mp3/playlist/clear', { listId }),
+  mp3ListSelect: (id) => post('/api/mp3/lists/select', { id }),
+  mp3ListCreate: (name) => post('/api/mp3/lists/create', { name }),
+  mp3ListRename: (id, name) => post('/api/mp3/lists/rename', { id, name }),
+  mp3ListDelete: (id) => post('/api/mp3/lists/delete', { id }),
+  // 手柄应用：只做配置与实时显示（手柄本身由后台线程处理，只控制游戏）
+  gamepadState: () => request('/api/gamepad/state'),
+  gamepadBind: (layer, button, output) => post('/api/gamepad/bind', { layer, button, output }),
+  gamepadToggle: (button) => post('/api/gamepad/toggle', { button }),
+  gamepadReset: () => post('/api/gamepad/reset'),
+  // 平板电脑应用（实验性）：增量拉取（since 为已收到的最大序号）、发言、照片上传与读取、清理
+  tabletState: (since) => request('/api/tablet/state?since=' + since),
+  tabletSend: (text) => post('/api/tablet/send', { text }),
+  tabletPhoto: (data) => post('/api/tablet/photo', { data }),
+  tabletPhotoUrl: (key) => '/api/tablet/photo?key=' + key,
+  /** scope：chat（聊天与照片）| clues（线索）| all（全部）。 */
+  tabletClear: (scope) => post('/api/tablet/clear', { scope }),
+  /** 照片原始 JPEG（用于复制与另存为）；失败时抛错。 */
+  tabletPhotoBlob: async (key) => {
+    const res = await fetch('/api/tablet/photo?key=' + key);
+    if (!res.ok) throw new Error('照片读取失败');
+    return res.blob();
+  },
 };
 
 /**

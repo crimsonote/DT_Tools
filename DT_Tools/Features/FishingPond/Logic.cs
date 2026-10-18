@@ -9,8 +9,8 @@ namespace DT_Tools.Features.FishingPond
     /// </summary>
     /// <remarks>
     /// MissionManager 在发行程序集中为 internal
-    /// （0.1.16b Server.Game/MissionManager.cs:10（待核对）），反射访问统一收敛到 Game/MissionAccess
-    /// （ClearMission(ESchoolMission, Player, bool)：0.1.17a Server.Game/MissionManager.cs:437）。
+    /// （0.1.18c Server.Game/MissionManager.cs），反射访问统一收敛到 Game/MissionAccess
+    /// （ClearMission(ESchoolMission, Player, bool)：0.1.18c Server.Game/MissionManager.cs:437）。
     /// </remarks>
     internal static class FishingPondLogic
     {

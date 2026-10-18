@@ -4,7 +4,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>DT_Tools</AssemblyName>
     <Description>Deadly Trick Plugin</Description>
-    <Version>2.0.0.4</Version>
+    <Version>2.0.0.6</Version>
     <LangVersion>latest</LangVersion>
     <TargetName>$(AssemblyName)_$(Configuration)_$(Version)</TargetName>
     <!-- 相对 csproj 所在目录，上一级的 libs -->
@@ -15,7 +15,7 @@
 
   <!--
     前端增量构建（AGENTS.md §3）：源码晚于产物时经 npm 重建，产物直出 DT_Tools/WebUI，
-    再随下方 None 项拷进输出目录。SkipWebUIBuild=true 整体跳过（CI 已显式构建前端、
+    产物拷贝由下方 DT_CopyWebUI 目标完成。SkipWebUIBuild=true 整体跳过（CI 已显式构建前端、
     或多代理并行作业禁止构建时使用）。需要 Node/npm 环境。
   -->
   <Target Name="BuildWebUI"
@@ -25,6 +25,20 @@
           Outputs="$(MSBuildThisFileDirectory)WebUI\js\app.js">
     <Exec WorkingDirectory="$(WebUISrc)" Command="npm ci" Condition="!Exists('$(WebUISrc)\node_modules')" />
     <Exec WorkingDirectory="$(WebUISrc)" Command="npm run build" />
+  </Target>
+
+  <!--
+    WebUI 产物拷贝（AGENTS.md §3）。在 Build 之后、目标内展开文件列表：
+    项目级 None Include 在求值阶段展开，首次构建时 WebUI 尚未生成会漏拷。
+  -->
+  <Target Name="DT_CopyWebUI" AfterTargets="Build"
+          Condition="Exists('$(MSBuildProjectDirectory)\WebUI')">
+    <ItemGroup>
+      <_DtWebUIFile Include="$(MSBuildProjectDirectory)\WebUI\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DtWebUIFile)"
+          DestinationFiles="@(_DtWebUIFile->'$(OutDir)WebUI\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
   </Target>
 
   <ItemGroup>
@@ -124,10 +138,6 @@
     </Reference>
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="WebUI/**" CopyToOutputDirectory="PreserveNewest" Link="WebUI/%(RecursiveDir)%(Filename)%(Extension)" />
-  </ItemGroup>
-
   <!-- 可坐椅子（SitOnChairs）：岛屿地图数据（原版+11条椅子设备）内嵌进 dll，运行时注入，无需外部 data 文件夹 -->
   <ItemGroup>
     <EmbeddedResource Include="Features/SitOnChairs/data/**" />
@@ -150,4 +160,11 @@
            Text="可坐椅子内嵌数据未全部收录：EmbeddedResource 收录 @(_SitOnChairsEmbedded->Count()) 个，应为 @(_SitOnChairsRequiredData->Count()) 个。请检查 csproj 中 EmbeddedResource 的路径是否与数据目录一致。" />
   </Target>
 
+  <!-- 游戏自带的 System.Drawing 与 netstandard2.1 参考包同名，SDK 的引用冲突解析会丢掉前者；
+       这里直接把游戏版本加进编译参考，别名 GameDrawing 供 GifSystemDrawing.cs 的 extern alias 使用。 -->
+  <Target Name="AddGameSystemDrawingReference" AfterTargets="ResolveAssemblyReferences" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <ReferencePath Include="$(GameManaged)\System.Drawing.dll" Aliases="GameDrawing" Private="false" CopyLocal="false" />
+    </ItemGroup>
+  </Target>
 </Project>

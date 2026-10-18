@@ -10,7 +10,7 @@ namespace DT_Tools.Commands.GiveMission
     /// /givemission 业务：MissionManager 访问守卫、软前置联动初始化、任务派发。
     /// </summary>
     /// <remarks>
-    /// MissionManager 是 internal（0.1.17a Server.Game/MissionManager.cs:10），所有访问统一走 Game.MissionAccess 反射访问器（行号与缓存见其头注释）。
+    /// MissionManager 是 internal（0.1.18c Server.Game/MissionManager.cs:10），所有访问统一走 Game.MissionAccess 反射访问器（行号与缓存见其头注释）。
     /// StartMission 会把任务加入 ProgressMissionList、递归启动硬前置（PrevType）并按 ESchoolMission 激活设备，但不广播 S_MISSION_STATE，所以派发后额外调用 BroadcastMissionState()，让客户端立即刷新任务面板。
     /// 软前置联动：MissionData.PrevType 只记录硬前置，但不少任务的设备初始化依赖另一条已完成的任务链（如 ScRune(12)←ScBookRune(11)、ScSurgery(1)←ScManikinStart(18)、ScSprayCancer(20)←ScMakeSpray(2)、ScShakerDrink(22)←ScShakeShaker(16)←ScDrink(15)），这些关系通过 NextType 表达。
     /// 本命令据此构建反向 NextType 表：派发任务 T 时沿链收集软前置 P，逐个 StartMission(P) 跑设备初始化，随后立即从 ProgressMissionList 移除 P。P 的设备状态被正确初始化，但玩家完成 P 时 ClearMission(P) 直接返回（不计分、不触发 NextType 链），只有 T 计分。派发前先 RemoveFromWaitQueue 清理队列残留，避免下次 StartNextFromQueue 把任务再次启动。
@@ -19,7 +19,7 @@ namespace DT_Tools.Commands.GiveMission
     {
         /// <summary>
         /// switch 中无对应 Start_ScXXX 分支的占位任务类型
-        /// （0.1.16b MissionManager.cs:807（待核对）-814（待核对） 空分组，另含枚举外的裸值 5/19）。
+        /// （0.1.18c Server.Game/MissionManager.cs 空分组，另含枚举外的裸值 5/19）。
         /// </summary>
         private static readonly HashSet<ESchoolMission> EmptyCaseMissions =
             new HashSet<ESchoolMission>
@@ -101,7 +101,7 @@ namespace DT_Tools.Commands.GiveMission
                 return false;
             }
 
-            MissionData data = Managers.Data.GetMissionData((int)missionType);   // 0.1.17a DataManager.cs:105
+            MissionData data = Managers.Data.GetMissionData((int)missionType);   // 0.1.18c DataManager.cs:105
             if (data == null)
             {
                 code = "no mission data";
@@ -215,7 +215,7 @@ namespace DT_Tools.Commands.GiveMission
         /// </summary>
         /// <remarks>
         /// 例: MissionData{Type=11, NextType=12} → map[12] = [11]。
-        /// 数据源 Managers.Data.MissionList（0.1.17a DataManager.cs:26）。
+        /// 数据源 Managers.Data.MissionList（0.1.18c DataManager.cs:26）。
         /// </remarks>
         private static void EnsureReverseNextMapBuilt()
         {

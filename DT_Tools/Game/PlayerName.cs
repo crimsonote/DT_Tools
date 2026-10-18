@@ -11,9 +11,9 @@ namespace DT_Tools.Game
     /// </summary>
     /// <remarks>
     /// 服务端无改名广播包（S_MODIFY_PLAYER 事件不含名字）——Server.Game.Player.Name
-    /// 为 private set 自动属性（0.1.16b Server.Game/Player.cs:68（待核对），仅构造时赋值），
+    /// 为 private set 自动属性（0.1.18c Server.Game/Player.cs，仅构造时赋值），
     /// 经属性 setter 反射写入；新名字对后续加入者（进房握手逐个下发 S_ADD_PLAYER，
-    /// 0.1.16b GameRoom.cs:1183（待核对）-1190（待核对）)生效，已在线客户端不做变更。
+    /// 0.1.18c Server.Game/GameRoom.cs)生效，已在线客户端不做变更。
     /// </remarks>
     public static class PlayerName
     {
@@ -24,7 +24,7 @@ namespace DT_Tools.Game
 
         /// <summary>
         /// 昵称清洗的唯一实现：trim → 去富文本 → trim → 截断
-        /// （0.1.17a Util.cs:172 NeutralizeRichText，与服务端进房清洗同一道）。
+        /// （0.1.18c Util.cs:172 NeutralizeRichText，与服务端进房清洗同一道）。
         /// </summary>
         /// <param name="raw">原始昵称。</param>
         /// <param name="name">清洗后的昵称；失败时为 null。</param>
@@ -63,7 +63,7 @@ namespace DT_Tools.Game
 
         /// <summary>
         /// 房主本机客户端缓存同步（尽力而为）：客户端 Player.Name 为 protected set
-        /// （0.1.17a Player.cs:462），经 Traverse 写入后调 RefreshNameTag（public，:462）。
+        /// （0.1.18c Player.cs:462），经 Traverse 写入后调 RefreshNameTag（public，:462）。
         /// </summary>
         /// <param name="playerId">玩家 PlayerId。</param>
         /// <param name="newName">新昵称。</param>
@@ -90,7 +90,7 @@ namespace DT_Tools.Game
 
         /// <summary>
         /// 本地昵称（主页输入值）：写 PlayerManager.MyPlayerName（public set，:46）+
-        /// PlayerPrefs（键 = "LobbyNickname_"+LocalAccountKey，0.1.17a UI_LobbyScene.cs:530，
+        /// PlayerPrefs（键 = "LobbyNickname_"+LocalAccountKey，0.1.18c UI_LobbyScene.cs:530，
         /// NetworkManager.cs:144）+ 大厅输入框同步（尽力而为，赋值触发原版校验链）。
         /// </summary>
         /// <param name="name">本地昵称。</param>

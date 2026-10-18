@@ -167,6 +167,7 @@ namespace DT_Tools.WebConsole
             router.Add("POST", "/api/automation/host", Api.AutomationApi.HandleHost);
             router.Add("*", "/api/automation/modules/", Api.AutomationApi.HandleModule);
             router.Add("GET", "/api/steam/players", Api.SteamApi.Handle);
+            router.Add("GET", "/api/steam/news", Api.SteamNewsApi.Handle);
             // 更新检测与下载（GitHub Releases latest）：状态轮询 / 手动检查 / 后台下载 / 定位文件
             router.Add("GET", "/api/update/status", Api.UpdateApi.HandleStatus);
             router.Add("POST", "/api/update/check", Api.UpdateApi.HandleCheck);
@@ -179,6 +180,22 @@ namespace DT_Tools.WebConsole
             router.Add("POST", "/api/mp3/playlist/remove", Api.Mp3Api.HandlePlaylistRemove);
             router.Add("POST", "/api/mp3/playlist/move", Api.Mp3Api.HandlePlaylistMove);
             router.Add("POST", "/api/mp3/playlist/clear", Api.Mp3Api.HandlePlaylistClear);
+            // 歌单库：路径不以 /api/mp3/play 为前缀，注册顺序无冲突
+            router.Add("POST", "/api/mp3/lists/create", Api.Mp3Api.HandleListCreate);
+            router.Add("POST", "/api/mp3/lists/rename", Api.Mp3Api.HandleListRename);
+            router.Add("POST", "/api/mp3/lists/delete", Api.Mp3Api.HandleListDelete);
+            router.Add("POST", "/api/mp3/lists/select", Api.Mp3Api.HandleListSelect);
+            // 手柄应用：配置面（手柄本身由 Features/Gamepad 的后台线程处理）
+            router.Add("GET", "/api/gamepad/state", Api.GamepadApi.HandleState);
+            router.Add("POST", "/api/gamepad/bind", Api.GamepadApi.HandleBind);
+            router.Add("POST", "/api/gamepad/toggle", Api.GamepadApi.HandleToggle);
+            router.Add("POST", "/api/gamepad/reset", Api.GamepadApi.HandleReset);
+            // 平板电脑应用（实验性）：状态轮询、发言、照片上传与下载、清理
+            router.Add("GET", "/api/tablet/state", Api.WebTabletApi.HandleState);
+            router.Add("POST", "/api/tablet/send", Api.WebTabletApi.HandleSend);
+            router.Add("POST", "/api/tablet/photo", Api.WebTabletApi.HandlePhotoUpload);
+            router.Add("GET", "/api/tablet/photo", Api.WebTabletApi.HandlePhotoGet);
+            router.Add("POST", "/api/tablet/clear", Api.WebTabletApi.HandleClear);
             router.Add("GET", "/api/mp3/state", Api.Mp3Api.HandleState);
             router.Add("POST", "/api/mp3/play", Api.Mp3Api.HandlePlay);
             router.Add("POST", "/api/mp3/index", Api.Mp3Api.HandleIndex);

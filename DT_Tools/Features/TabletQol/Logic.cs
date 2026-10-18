@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using DT_Tools.Core;
 using HarmonyLib;
@@ -158,8 +158,16 @@ namespace DT_Tools.Features.TabletQol
             {
                 UI_ClueSubItem embedded = Managers.UI.MakeSubItem<UI_ClueSubItem>(parent);
                 var clue = source.Clue;                   // 类型是嵌套类型，用 var 免去命名
-                embedded.SetInfo(clue);
-                embedded.InitPopupClue();                 // 与游戏自己的线索浮窗同一套初始化（转储 :52838-52840）
+                embedded.SetInfo(clue);                   // SetInfo 内部已 Init + Refresh
+                // 0.1.18c 删除 InitPopupClue（悬停展开文本随 What 维度一并移除）⇒ 按名探测、存在才调，不写死。
+                // 为什么必须探测：写死是编译期绑定，JIT 解析失败时异常抛在 Show 这一层 ——
+                // 本方法外面的 try/catch 兜不住 ⇒ 整个确认栏只剩遮罩（2026-10-18 实测）。
+                // 探测到就调用是正确语义（提供方认为卡片需要它）；万一它抛异常也在本方法的 try 内，
+                // 最坏只是确认栏里没嵌卡片、按钮照旧可用。
+                // 显式 new Type[0]：固定匹配无参重载，将来即使出现重载也不会歧义（见 AGENTS.md §10）。
+                MethodInfo initPopupClue = AccessTools.Method(typeof(UI_ClueSubItem), "InitPopupClue", new Type[0]);
+                if (initPopupClue != null)
+                    initPopupClue.Invoke(embedded, null);
 
                 GameObject submitGo = Traverse.Create(embedded).Method("GetObject", new object[] { 3 }).GetValue<GameObject>();
                 if (submitGo != null)

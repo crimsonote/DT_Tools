@@ -18,7 +18,7 @@ namespace DT_Tools.Commands.RoomCode
         /// <remarks>
         /// 失败返回 false（提示与错误码已给出）。
         /// max：LobbyMaxPlayers 开启时用其生效进房上限（命令域引用功能公开状态，
-        /// AGENTS.md §4 例外一），否则原版常量 SteamLobbyManager.MaxMembers（0.1.16b
+        /// AGENTS.md §4 例外一），否则原版常量 SteamLobbyManager.MaxMembers（0.1.18c
         /// DummyClient/SteamLobbyManager.cs:10，值为 8）。
         /// </remarks>
         public static bool TryRead(
@@ -43,7 +43,7 @@ namespace DT_Tools.Commands.RoomCode
                 return false;
             }
 
-            code = Managers.Network.RoomCode;   // 0.1.17a NetworkManager.cs:138
+            code = Managers.Network.RoomCode;   // 0.1.18c NetworkManager.cs:138
             if (string.IsNullOrEmpty(code))
             {
                 errCode = "not in room";

@@ -3,7 +3,7 @@
 DT_Tools 是 Deadly Trick 的 BepInEx 5 插件。
 
 - 技术栈：C#、netstandard2.1、HarmonyX。
-- 游戏版本基准：`0.1.17a`。
+- 游戏版本基准：`0.1.18c`。
 - 正式版本号：`DT_Tools/DT_Tools.csproj` 里的 `<Version>`。
 - 本文件是本仓库唯一的架构与操作规则。
 - 改架构、改 API、改目录之前，必须先读本文件。
@@ -38,10 +38,10 @@ DT_Tools 是 Deadly Trick 的 BepInEx 5 插件。
 2. 每个补丁方法的第一行，必须写开关检查（§1）。
 3. 禁止 Features、Commands、Automation 三个域互相依赖。共享代码上浮到 `Game/`（§4）。
 4. 配置段名、键名禁止写字符串。禁止 `ConfigEntry<T>` 字段（§9 约束 5）。
-5. 引用游戏 API 之前，必须先核对游戏源码。私有成员必须带 `0.1.17a 文件:行号` 注释（§10）。
+5. 引用游戏 API 之前，必须先核对游戏源码。私有成员必须带 `0.1.18c 文件:行号` 注释（§10）。
 6. 日志只走 `Log` 门面。注释、日志、命令文案全用中文。禁止 `Debug.Log`（§11）。
 7. JSON 只走 `DT_Tools.Core.Json`。禁止手拼 JSON（§11）。
-8. 禁止修改 `0.1.17a/`、`libs/`、`DT_Tools/WebUI/`（§2、§12）。
+8. 禁止修改 `0.1.18c/`、`libs/`、`DT_Tools/WebUI/`（§2、§12）。
 9. 补丁有执行顺序依赖时，必须用 `[HarmonyPriority]`。禁止依赖挂载顺序（§5）。
 10. 多代理并行作业时，禁止运行 `dotnet build`（§3）。
 11. 禁止在仓库文件里写本机绝对路径（§3）。
@@ -58,7 +58,7 @@ DT_Tools 是 Deadly Trick 的 BepInEx 5 插件。
 
 | 术语 | 含义 |
 | --- | --- |
-| 游戏源码 | `0.1.17a/` 目录。游戏的反编译源码。一切 API 的核对基准 |
+| 游戏源码 | `0.1.18c/` 目录。游戏的反编译源码。一切 API 的核对基准 |
 | 功能 | `Features/` 下的一个功能目录。类上带 `[PatchFeature]` 与 `Tags` |
 | 补丁 | 一个 `[HarmonyPatch]` 类。对应一个 Harmony 补丁点 |
 | 配置段 | .cfg 里的一个 `[段名]`。由 Feature 或 Module 类推导 |
@@ -99,7 +99,7 @@ if (!Engine.Enabled<本功能Feature>()) return;
 | `webui-src/` | 前端源码工程 | Vue 3 + Vite 桌面壳 WebUI（见 §12） |
 | `docs/` | 文档 | 机制笔记与耐久结论。改动对应模块**前先查**（现有：`docs/观战者机制.md`） |
 | `libs/` | 只读 | 游戏程序集。编译时引用 |
-| `0.1.17a/` | 只读。在仓库外的工作区根部 | 游戏源码 |
+| `0.1.18c/` | 只读。在仓库外的工作区根部 | 游戏源码 |
 
 ### 用户数据目录
 
@@ -108,7 +108,7 @@ if (!Engine.Enabled<本功能Feature>()) return;
 ```text
 BepInEx/config/DT_Tools/
 ├── DT_Tools.cfg        插件配置（DtPaths.Cfg）
-├── mp3/playlist.json   随身 MP3 歌单（DtPaths.Mp3Playlist）
+├── mp3/playlist.json   随身 MP3 歌单库，多歌单 v2（DtPaths.Mp3Playlist）
 └── photos/             默认照片目录（DtPaths.DefaultPhotoFolder）
 ```
 
@@ -196,7 +196,7 @@ Plugin.cs（装配根）
   ├ Automation/  自动化模块域（纯发包/只读）
   └ WebConsole/  HTTP+WebSocket 服务、路由、鉴权、API（含 Mcp/ 桥接子域）
       └ WebUI/   前端桌面壳（构建产物）
-最底层：0.1.17a 游戏程序集
+最底层：0.1.18c 游戏程序集
 ```
 
 ### 依赖规则
@@ -397,7 +397,7 @@ public sealed class XxxModule { }
 
 ### 约束 2：日志门面 `Log`
 
-- 游戏在全局命名空间有 `public static class Log`。位置：`0.1.17a/Log.cs`。
+- 游戏在全局命名空间有 `public static class Log`。位置：`0.1.18c/Log.cs`。
 - 本插件的日志门面也叫 `Log`。它放在 `DT_Tools` 根命名空间。
 - 不要“修复”这个布局。
 
@@ -423,6 +423,7 @@ public sealed class XxxModule { }
 - 禁止写段名、键名字符串。
 - 前端需要开关键名时，走协议字段 `enabledKey`。不要硬编码 `'Enabled'`。
 - 例外：非配置数据（如随身MP3 歌单）走独立 JSON 文件。零字符串约定只约束 `[Config]` 体系。
+- 独立 JSON 的结构里不要用字典：`Core.Json` 的序列化会把字典键转成小写（`"A"` → `"a"`），读回对不上。改用对象数组（如 `[{button, output}]`）。
 
 ### 约束 6：BepInEx 5.4.20 的怪癖
 
@@ -446,14 +447,14 @@ public sealed class XxxModule { }
 
 ## 10. 游戏版本核对
 
-当前基准：`0.1.17a`。
+当前基准：`0.1.18c`。
 
 ### 写代码时
 
 - 引用游戏 API 之前，必须先在游戏源码里核对：存在性、可见性、签名。
 - 这条规则也管 `typeof(X)`、反射字符串、Traverse 成员名。
 - 私有成员用字符串定位（Traverse 或反射）。
-- 字符串定位处，必须加注释：`0.1.17a <文件>.cs:<行号>`。
+- 字符串定位处，必须加注释：`0.1.18c <文件>.cs:<行号>`。
 - 同名文件的注释，要带子目录前缀。
 - 能用 `nameof`，就必须用 `nameof`。
 
@@ -468,7 +469,7 @@ public sealed class XxxModule { }
 
 - `/agent` 有 4 条链。它们逐项判断服务端 StateList 的槽位。
 - 这些判断集中在 `Commands/Agent/Logic.ItemHelper.cs` 头部。
-- 位置：“设备 StateList 槽位布局表”。每行带 0.1.17a 行号。
+- 位置：“设备 StateList 槽位布局表”。每行带 0.1.18c 行号。
 - 游戏升级后，按这张表逐行复核。
 - 禁止新增没有锚点的槽位判断。
 
@@ -478,7 +479,7 @@ public sealed class XxxModule { }
 
 - 注释、配置描述、命令文案，全部用中文。
 - 注释要写机制依据：为什么能这么改。
-- 引用游戏源码时，必须带行号。引用未经校验时，写成 `0.1.17a 文件:行号（待核对）`。
+- 引用游戏源码时，必须带行号。引用未经校验时，写成 `0.1.18c 文件:行号（待核对）`。
 - 引用本文件时，写成 `AGENTS.md §章节号`。
 
 ### 日志
@@ -614,6 +615,7 @@ public sealed class XxxModule { }
 | `/api/automation/modules/{id}/log` | GET / POST | 查询或清空模块日志 |
 | `/api/game/exit` | POST | 在主线程调用 `Application.Quit()`。确认步骤在前端做 |
 | `/api/steam/players` | GET | Steam 在线人数 |
+| `/api/steam/news?lang=` | GET | 游戏新闻挂件：Steam 新闻 RSS 代理，按语言缓存 50 秒（挂件每 1 分钟轮询）；语言须在白名单（`SteamNewsApi.Languages`，9 种游戏语言对应的 Steam 代码，与前端 `i18n/index.js` 的 `LOCALES.steam` 同步）；所选语言无公告时回退英文并标注 `fallback` |
 | `/api/update/status` | GET | 更新检测状态（GitHub Releases latest，后端缓存 3 分钟；含当前版本、最新版本、下载进度） |
 | `/api/update/check` | POST | 手动检查更新。绕过缓存立即请求 GitHub |
 | `/api/update/download` | POST | 启动新版 zip 后台下载（专用线程；进度经 status 轮询） |
@@ -622,9 +624,16 @@ public sealed class XxxModule { }
 | `/api/mcp/toggle` | POST | MCP 桥接开关。body `{enabled: bool}`，经 ConfigService 落盘 |
 | `/api/dummy/state`、`/api/dummy/characters` | GET | 假人：房间快照、角色目录 |
 | `/api/dummy/create`、`remove`、`remove-all`、`ready`、`pick` | POST | 假人操作（见下） |
-| `/api/mp3/state` | GET | 随身MP3：引擎快照、暂停书签、歌单 |
+| `/api/mp3/state` | GET | 随身MP3：引擎快照、暂停书签、歌单库、播放上下文 |
 | `/api/mp3/play`、`index`、`next`、`pause`、`resume`、`stop`、`seek`、`volume`、`mic`、`local`、`mode` | POST | 随身MP3 控制（见下） |
-| `/api/mp3/playlist/add`、`remove` | POST | 歌单管理 |
+| `/api/mp3/playlist/add`、`remove`、`move`、`clear` | POST | 曲目管理（均可带 `listId`，缺省为当前歌单） |
+| `/api/mp3/lists/create`、`rename`、`delete`、`select` | POST | 歌单管理（多歌单） |
+| `/api/gamepad/state` | GET | 手柄：功能状态、实时读数、映射表、可选输出 |
+| `/api/gamepad/bind`、`toggle`、`reset` | POST | 手柄：设置按钮输出（光标层可传 `inherit`，恢复为跟随普通层）/ 光标切换键 / 恢复默认 |
+| `/api/tablet/state?since=N` | GET | 平板电脑：阶段、版本号、序号大于 N 的聊天增量、全部线索（每条带 `round` 局号），以及 `photoCooldownMs`（照片剩余冷却毫秒，见 §12.4） |
+| `/api/tablet/send`、`photo` | POST | 平板电脑：发言 / 上传 JPEG（base64）照片（冷却中拒绝） |
+| `/api/tablet/clear` | POST | 平板电脑：按范围清理本地记录。body `{scope}`：`chat`（聊天与照片）/ `clues` / `all`，缺省或未知值拒绝 |
+| `/api/tablet/photo?key=N` | GET | 平板电脑：照片原始 JPEG |
 | `/api/fs/list?path=目录` | GET | 只读目录浏览（见下） |
 | `/api/meta` | GET | 能力发现。返回 `{ok, wsPort}` |
 | `/login` | POST | 鉴权（见下） |
@@ -648,6 +657,30 @@ public sealed class XxxModule { }
 - 暂停 = 销毁会话，并记录书签。
 - 恢复 = 按偏移重建会话。这样能还原语音管线。
 - mp3 窗口的 `onClose` 联动 `mp3Stop`。窗口关闭即停播。
+- 状态里的 `mic` / `local` / `volume` 取持久化偏好，空闲时也准确；`micActive` 才是当前会话是否真的在混入麦克风。开关表示用户意图，偏好总是先记录。
+- 混入是可选叠加：随身MP3 的 `micMix=true` 遇到语音未连接或麦克风采集未运行时，本曲降级为纯本地播放，不取消曲目（本地出声不依赖语音系统）。`/mic_music` 与阶段音乐的混入仍是硬要求，不可用即取消。
+- 多歌单：歌单库在 `mp3/playlist.json`（版本 2）。`lists` 为有序歌单数组，每个歌单有自己的 `items`；同一歌单内按路径去重，不同歌单可含同一首歌。至少保留一个歌单。版本 1（顶层 `items`）首次读取时迁移为「默认歌单」并立即落盘；无法解析的文件备份为 `playlist.json.broken` 后按空库重建。
+- 两个"当前"概念分开：`activeId` 是界面显示的歌单（浏览别的歌单不打断播放）；`playingListId` + `index` 是正在播放的那首所在的歌单与下标，连播、上一首/下一首、暂停恢复都基于它。客户端只有在 `playingListId == activeId` 时才高亮 `index`。
+- 曲目接口的下标都是相对于所属歌单的；拖动排序走 `playlist/move`，松手才提交一次。
+- 路由按注册顺序做前缀匹配：新增路径不得以已注册的更短路径开头（如 `/api/mp3/play` 会截走 `/api/mp3/playlist/*`）。歌单库接口统一放在 `/api/mp3/lists/*` 下。
+
+#### 手柄
+
+- 目的：手柄只控制游戏，不操作 WebUI。WebUI 只负责配置键位（游戏内做菜单的难度远高于 WebUI）。
+- 设计：输入线程本身不碰 Unity；唯一的补丁是 `Features/Gamepad/Patch.CursorVisible.cs`。后台线程 `Game/Gamepad/GamepadRuntime` 轮询 XInput（`xinput1_4.dll`，缺失回退 `1_3`），经 `GamepadMapper` 算出每帧按下的输出，再由 `GamepadDispatcher` 做边沿差分，经 `SendInput` 注入。
+- 只在游戏窗口为前台（Unity 窗口类、本进程）时注入；失焦、断连、停止时抬起全部自己按下的输出，避免按键卡住。
+- 输出种类：`action:<动作>`（读玩家在游戏里设置的实际键位，经主线程 `KeyBindings.Get` 缓存）、`key:<键名>`、`mouse:left|right`、`none`。
+- 两层映射：普通层与光标层（菜单用）。光标模式由切换键（默认 Back）在按下边沿切换；光标模式下左摇杆输出方向键，右摇杆移动光标。
+- 普通模式左摇杆输出 MoveUp/Down/Left/Right 动作。摇杆方向带滞回（进入 0.5、退出 0.35）。
+- 配置（`[Config]`，Feature 为 `Features/Gamepad`）：`DeadZone`（摇杆死区）、`TriggerThreshold`（扳机阈值）、`CursorSpeed`（光标速度）。
+- 映射文件：`gamepad/mapping.json`（`DtPaths.GamepadMapping`），`version` 为 2，结构 `{ version, toggle, normal: [{button, output}], cursor: [{button, output}] }`。读取逐项校验，非法项退回默认并告警。
+- 光标层的「跟随」：光标层某按钮未单独设置时，文件里写 `inherit`，内存里为 null。显示（`Tokens`）与运行时（`Compile`）都取生效值，即跟随普通层的输出，因此未设置的光标项不显示为「（无）」。玩家显式选「（无）」写 `none`，两者不混淆。`inherit` 只允许出现在光标层。
+- 迁移：version 1 文件里光标层的 `none` 视为未设置，读取时迁移为跟随（v1 保存时把整张光标表都写成了 `none`）。
+- 生命周期：`OnPatched` 按 `Engine.Enabled` 补挂（启动读档不触发 `OnEnabled`），`OnEnabled` / `OnDisabled` 热切换。
+- 文件：`Game/Gamepad/`（纯逻辑与原生层）、`Features/Gamepad/Feature.cs`、`Features/Gamepad/Patch.CursorVisible.cs`、`WebConsole/Api/GamepadApi.cs`、`webui-src/src/apps/gamepad/GamepadApp.vue`。
+- 光标可见性：游戏的 `Managers.UpdateMouse`（私有，依据 0.1.18c `Managers.cs:243-266` 核对）在鼠标 3.0 秒无移动与点击后把 `Cursor.visible` 置为 false。`Features/Gamepad/Patch.CursorVisible.cs` 后缀该方法：光标模式生效（运行中、窗口在前台、处于光标模式）时重新置为 true；拍照模式不干预。依据 0.1.18c `Managers.cs:243-266`（已核对）。
+- 已知限制：只支持 XInput 手柄（Steam Input 默认设置会以虚拟 Xbox 手柄出现，可直接用）；摇杆转为数字键，没有模拟速度；右摇杆光标会移动真实系统光标；注入依赖游戏窗口在前台。
+- 作者字段为占位 `Claude（AI 助手）`，待替换为实名（AGENTS §7）。
 
 #### 目录浏览 API
 
@@ -680,7 +713,7 @@ public sealed class XxxModule { }
 #### 目录
 
 - 桌面壳在 `src/desktop/`。
-- 应用在 `src/apps/`。共 7 个：
+- 应用在 `src/apps/`。共 9 个：
 
 | 目录 | 应用 |
 | --- | --- |
@@ -691,6 +724,8 @@ public sealed class XxxModule { }
 | `log` | 全量日志 |
 | `dummy` | 假人管理 |
 | `mp3` | 随身MP3 |
+| `gamepad` | 手柄。只配置键位（映射）并实时显示读数；手柄只控制游戏，不操作 WebUI |
+| `tablet` | 平板电脑（实验性）。左侧聊天、右侧线索；导出文本或图片；粘贴图片发照片；照片复制与另存；按范围清理；大厅与学级裁判可发言（见 §12.4） |
 
 - 跨应用共享组件在 `apps/common/`，共 6 个：`SuggestPopup`、`FolderGrid`、`LogPanel`、`EntryList`、`CropperHost`、`FileBrowser`。
 - `FileBrowser` 是本机文件选择弹窗。数据源是 `/api/fs/list`。
@@ -722,6 +757,24 @@ public sealed class XxxModule { }
 - 手动检查走 `/api/update/check`（后端绕过缓存）。下载激活期间前端切 1 秒快轮询读进度。
 - 后端当前版本来自 csproj 的 `<Version>`（编译期注入 `MyPluginInfo.PLUGIN_VERSION`），前端不自持版本号。
 
+#### 桌面挂件（组件，不是应用）
+
+- 挂件放在 `src/desktop/`，不进 `src/apps/`，不占窗口：固定定位、可拖动、可关闭，经底部 Dock 或顶栏「小组件」菜单再开。
+- 现有挂件：`SteamWidget`（Steam 在线人数）、`McpWidget`（MCP 桥接）、`NewsWidget`（游戏新闻）。
+  每个挂件的开关与位置各存一个 localStorage 键（`dt_*_widget_v1`），在 `Desktop.vue` 的 `widgets` 数组登记，顶栏「小组件」菜单也要同步加行。
+- `NewsWidget`：Steam 新闻 RSS（AppID 取游戏常量 `Define.STEAM_RELEASE_APP_ID`，即 3088400）。浏览器直连受 CORS 限制，由后端 `SteamNewsApi` 中转；RSS 解析在 `SteamNewsParser`（纯函数，可独立测试）。
+- 语言跟随全局界面语言（见下方「界面语言（i18n）」），不再单独选择。
+
+#### 界面语言（i18n）
+
+- 语言集合 9 种，与游戏一致（JsonData 的 CHS、CHT、ENG、ESL、FRA、JPN、KOR、PTB、RUS）。`LOCALES` 在 `webui-src/src/i18n/index.js`：`game` 为游戏代码，`steam` 为新闻 RSS 的 `l=` 参数，须与后端 `SteamNewsApi.Languages` 一致。
+- 默认跟随浏览器：依次匹配 `navigator.languages`，都不匹配则英文。顶栏系统菜单「设置」可手动选择，偏好存 `localStorage` 键 `dt_locale_v1`（`auto` 或语言代码），仅本浏览器，不进后端配置。
+- 文字总表在 `i18n/messages.js`：每行一个键，9 列依次为 zh-CN、zh-TW、en、es、fr、ja、ko、pt-BR、ru。新增键必须填满 9 列；占位符写 `{name}`。
+- 组件里用 `t('键名')`，在模板或计算属性中调用即响应式刷新。`t()` 的回退顺序：当前语言 → 英文 → 中文源文 → 键名本身。
+- 游戏已有官方译法的词直接沿用游戏文本，不另起译名：设置（SETTINGS / Opciones / OPTIONS）、平板电脑（Tablet）、线索（Clue）、命题（statement）、学级裁判（Class Trial）、语言（Language）、取消（Cancel）、确定（Confirm）。
+- 日期与星期用 `Intl` 并跟随当前语言。
+- 覆盖范围：桌面壳（顶栏、Dock、桌面右键菜单、关于、软件更新、窗口按钮、设置）与小组件（Steam 在线、MCP 桥接、游戏新闻）。应用内部（平板、手柄、配置、自动化等）与命令输出尚未国际化，仍为中文，属于后续阶段。
+
 #### 前端铁律
 
 - 视图禁止裸 fetch。
@@ -742,7 +795,7 @@ public sealed class XxxModule { }
 #### 本地状态
 
 - 桌面壳的本地状态，全存浏览器 localStorage。
-- 本地状态含：备忘录、图标、壁纸、粒子开关、用户名头像、文件夹视图模式（`dt_foldergrid_view_v1`）、平铺模式（`dt_desktop_tile_v1`）。
+- 本地状态含：备忘录、图标、壁纸、粒子开关、用户名头像、文件夹视图模式（`dt_foldergrid_view_v1`）、平铺模式（`dt_desktop_tile_v1`）、界面语言（`dt_locale_v1`）。
 - 本地状态不进后端配置。
 
 #### 图片导入
@@ -755,6 +808,25 @@ public sealed class XxxModule { }
 
 - 图标库：unplugin-icons + tabler。
 - tabler 没有 `brand-kali`。Kali 风图标用 `dragon`。
+
+### 12.4 平板电脑（实验性）
+
+- 功能：`Features/WebTablet/`，标签 `UiTablet | UiChat`，作者梦初雪。应用：`webui-src/src/apps/tablet/`。
+- 采集是被动的：补丁挂在 `VoiceManager.EnqueueNormalChat`、`UI_GameTablet.AddClue`、`UI_GameTablet.AddPropositionMessage`、`UI_GameTablet.AddPhotoMessage`（私有，字符串定位）与 `GameManagerEX.State` 的 setter。每个补丁第一行是开关检查，只把数据转给 `Game/WebTablet/WebTabletBridge`。
+- 存储：`Game/WebTablet/WebTabletStore` 为纯内存、加锁、不依赖 Unity。写入在主线程，读取在 HTTP 线程，快照只复制列表。上限：聊天 1000 条，线索 500 条，照片 30 张（每张不超过 160KB）。功能关闭时 `Reset`（清空并忘记阶段）；界面的「清理」只 `Clear`（保留阶段，递增 `epoch`）。
+- 增量拉取：`GET /api/tablet/state?since=N` 返回序号大于 N 的聊天条目与全部线索，前端每 0.8 秒拉取一次。`epoch` 变化或 `seq` 回退时，前端丢弃本地列表并重新同步。
+- 文本规则：线索对象、地点、时间与头像按 0.1.18c `UI_ClueSubItem.FillText` 同源生成（`GetWhoText`、`FormatWhen`）；命题句调用 `Util.FormatProposition` 后去掉富文本标签。游戏升级后按这些行号复核。
+- 头像：Madeline 与 Mastermind 共用资源，头像键统一为 `Mastermind`（`WebTabletAvatar`）。SD 原图裁切框为 760×760，左上角 (644, 260)，缩放为 192px，文件在 `apps/tablet/avatars/`。
+- 发言：仅允许 `Lobby` 与 `Trial`（`WebTabletText.CanTypeInState`）。游戏服务端 `RelayNormalChat` 还放行 `PickCharacter` 与 `TotalResult`，平板有意不开放。发送经 `Managers.Voice.SendChatMessage`，必须在 `WebConsole.RunOnMain` 中执行。
+- 照片：仅在 `Trial` 且 `ETrialState.Discuss` 时发送。以 `C_CHAT_PHOTO{SlotIndex=-1}` 发出，不占用本机相册槽位（`PhotoManager.Receive` 只在 `SlotIndex >= 0` 时写映射）。服务端校验 JPEG 魔数与 160KB 上限（`Server.Game/HostPacketHandler.cs` 的 `Handle_C_CHAT_PHOTO`）。
+- 不做：不改变游戏状态、不写配置文件、不持久化。导出在浏览器内完成（文本为 `.txt`，图片为分页 `.png`）。
+- 照片冷却：服务端 `GameRoom.TryConsumePhotoBudget` 为每人一格令牌、每秒回 0.2 格（5 秒一张），超出时直接丢弃照片、不报错。客户端 `PhotoManager` 有同算法的预算，仅用于游戏内界面。平板发图前检查冷却（`WebTabletBridge.SendPhoto`），发送后经 `PhotoManager.ConsumeBudget`（private，0.1.18c `PhotoManager.cs:715`）扣减，使游戏内发图与平板发图共用一份客户端预算。`Features/WebTablet/Patch.PhotoBudget.cs` 后缀该方法，据 `_budgetTokens`（:49）与 `_budgetTickMs`（:51）计算冷却截止时刻，存入 `WebTabletStore`；`/api/tablet/state` 以剩余毫秒下发。冷却无法被客户端察觉的服务端丢弃，只能尽量避免。
+- 分局：`WebTabletStore` 在阶段切换到 `Lobby` 时递增局号，与游戏 `GameManagerEX.StartLobby` 清空线索的边界一致。线索与命题的去重键都带局号（游戏内时间 `SurviveTime` 每局从零开始，跨局同键会被静默丢弃）。局号只用于分段，不删除数据：旧局线索保留，便于结算后复盘与导出。前端 `orderClues` 按局分组，较早的局在前（与聊天一致）；局内与游戏 `UI_GameTablet.RefreshClueList` 的 `orderby` 完全一致：时间从早到晚 → 命题在前 → 对象玩家编号 → 房间编号 → 到达顺序。线索 DTO 带 `targetId`、`roomId` 供此排序使用。聊天条目同样带 `round`。局编号由聊天与线索共同计算（`roundNumbering([...lines, ...clues])`），段首「—— 第 N 局 ——」在聊天栏、线索栏、导出弹窗、导出文本与导出图片中一致插入。
+- 清理：`WebTabletStore.ClearChat`（递增 `epoch`，丢弃聊天与照片）、`ClearClues`（不递增 `epoch`）、`Clear`（两者都做）。界面「清理」为下拉菜单，三项均需确认。
+- 导出弹窗的分局勾选：每局标题有勾选框，全选关闭后点击标题即选中该局全部条目；该局已部分选中时点击同样补齐整局；标题框显示半选状态与「已选/总数」。
+- 导出：文本为单行命题（句内换行合并为空格，`tabletFormat.js` 的 `singleLine`）。图片（`tabletImage.js`）按 CSS 数值绘制，颜色取 `tokens.css` 同值，与界面保持一致；导出画布不读取 CSS 变量，改样式时两处要同步。导出弹窗的计数与全选只基于当前可见条目，聊天栏满员挤掉旧消息时不计入已不存在的 key。
+- 粘贴：平板区域内 Ctrl+V 粘贴纯图片即发送照片（纯文字粘贴照常进入输入框）。焦点在平板根节点时才会收到粘贴事件，点击面板空白处会把焦点移到根节点。
+- 复制与另存：照片下方「复制」「另存为」。复制需要安全上下文（localhost 或 HTTPS），局域网 HTTP 访问时只能另存为。
 
 ## 13. MCP 桥接
 
@@ -833,7 +905,7 @@ public int Add(int a, int b)
 
 ### 保留（写在 `<remarks>`、`<param>`、`<returns>` 中）
 
-- 游戏源码引用：`0.1.17a File.cs:行号`。未校验的标「（待核对）」。
+- 游戏源码引用：`0.1.18c File.cs:行号`。未校验的标「（待核对）」。
 - 约束与不变量：“必须”“禁止”“否则”“只在…时”。
 - 依据：为什么这么写，原版怎么做，踩过什么坑。
 - 跨文件的依赖与调用时机：谁会调用、在哪个线程、什么阶段。

@@ -8,9 +8,9 @@ namespace DT_Tools.Game
     /// 破坏留痕写入（Game 层共享）：以真实玩家身份在设备上写入一条线索（PropositionInfo），侦探扫描设备即可在平板上看到是谁在破坏。
     /// </summary>
     /// <remarks>
-    /// 原版线索只记固定假身份：拉电闸固定记黑幕 11037（0.1.16b Server.Game/Fusebox.cs:127（待核对）），销毁证据按行为人颜色记 66613 / 11037（Server.Game/Device.cs:244-250）。
+    /// 原版线索只记固定假身份：拉电闸固定记黑幕 11037（0.1.18c Server.Game/Fusebox.cs:127，RecordLastUsingPlayer(player, Mastermind)），销毁证据按行为人颜色记 66613 / 11038（0.1.18c Server.Game/Device.cs:256）。
     /// 调用方：WhiteSabotageClue（拉电闸留痕）。锁门不留痕（原版锁门本就无证据；白方锁门留痕试验已移除：门的 RoomID 为 0，写入线索会让平板重建报 "0 is not exist room"）。
-    /// 逐句镜像 Device.RecordLastUsingPlayer（0.1.17a Server.Game/Device.cs:160-215），含 WhatType==WNone 过滤（:162）：Survive 阶段、30 秒粒度窗口内同设备同玩家只刷新时间（S_REMOVE_CLUE + S_ADD_CLUE）；新线索 S_ADD_CLUE 广播（非房主客户端经 ClueMirror 自动同步，侦探扫描经 S_SCAN_DEVICE 带出），行为人收 S_LEFT_CLUE 回执。
+    /// 逐句镜像 Device.RecordLastUsingPlayer（0.1.18c Server.Game/Device.cs:160-215），含 WhatType==WNone 过滤（:162）：Survive 阶段、30 秒粒度窗口内同设备同玩家只刷新时间（S_REMOVE_CLUE + S_ADD_CLUE）；新线索 S_ADD_CLUE 广播（非房主客户端经 ClueMirror 自动同步，侦探扫描经 S_SCAN_DEVICE 带出），行为人收 S_LEFT_CLUE 回执。0.1.18c 起 PropositionInfo 不再含 WhatType 字段。
     /// </remarks>
     internal static class SabotageClue
     {
@@ -36,7 +36,6 @@ namespace DT_Tools.Game
                     PlayerId = playerId,
                     Time = surviveTime,
                     RoomId = device.RoomID,
-                    WhatType = device.DeviceData?.WhatType ?? EWhatType.WNone,
                 };
                 device.ClueList.Add(info);
                 GameRoom.Instance.Broadcast(new S_ADD_CLUE

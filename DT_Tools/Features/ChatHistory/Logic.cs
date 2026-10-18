@@ -30,7 +30,7 @@ namespace DT_Tools.Features.ChatHistory
 
     /// <summary>
     /// 本机聊天历史（各频道分池）：全局聊天统一从 VoiceManager.SendChatMessage 发出
-    /// （0.1.17a VoiceManager.cs:1298），打字机两频道分别走 SendDeviceChatMessage（:1298）
+    /// （0.1.18c VoiceManager.cs:1286），打字机两频道分别走 SendDeviceChatMessage（:1298）
     /// 与 SendSecretChatMessage（:1303），在各自发送点记录，保证历史与实际发出一致。
     /// </summary>
     internal static class ChatHistoryStore
@@ -117,21 +117,21 @@ namespace DT_Tools.Features.ChatHistory
         {
             foreach (var chat in UnityEngine.Object.FindObjectsByType<UI_DirectChat>(UnityEngine.FindObjectsSortMode.None))
             {
-                var input = Traverse.Create(chat).Field<TMP_InputField>("_input").Value;    // 0.1.17a UI_DirectChat.cs:26
+                var input = Traverse.Create(chat).Field<TMP_InputField>("_input").Value;    // 0.1.18c UI_DirectChat.cs:26
                 Ensure(input, ChatHistorySource.ChatBar, ChatHistoryChannel.GlobalChat);
             }
             foreach (var tablet in UnityEngine.Object.FindObjectsByType<UI_GameTablet>(UnityEngine.FindObjectsSortMode.None))
             {
-                // 与 BindInputField 同源查找（0.1.17a UI_GameTablet.cs:161 枚举名 ChatInputField，Util.cs:302 FindChild<T>）
+                // 与 BindInputField 同源查找（UI_GameTablet.cs:160 枚举成员 ChatInputField，UI_Base.cs:53 BindInputField，Util.cs:302 FindChild<T>）
                 var input = Util.FindChild<TMP_InputField>(tablet.gameObject, "ChatInputField", recursive: true);
                 Ensure(input, ChatHistorySource.Tablet, ChatHistoryChannel.GlobalChat);
             }
             foreach (var popup in UnityEngine.Object.FindObjectsByType<UI_ChatDevicePopup>(UnityEngine.FindObjectsSortMode.None))
             {
-                var input = Traverse.Create(popup).Field<TMP_InputField>("_input").Value;   // 0.1.17a UI_ChatDevicePopup.cs:42
+                var input = Traverse.Create(popup).Field<TMP_InputField>("_input").Value;   // 0.1.18c UI_ChatDevicePopup.cs:42
                 if (input == null)
                     continue;
-                var secret = Traverse.Create(popup).Field<bool>("_isSecret").Value;         // 0.1.17a UI_ChatDevicePopup.cs:36
+                var secret = Traverse.Create(popup).Field<bool>("_isSecret").Value;         // 0.1.18c UI_ChatDevicePopup.cs:36
                 Ensure(input, ChatHistorySource.Interphone,
                     secret ? ChatHistoryChannel.InterphoneSecret : ChatHistoryChannel.InterphoneOpen);
             }
@@ -170,7 +170,7 @@ namespace DT_Tools.Features.ChatHistory
     }
 
     /// <summary>
-    /// 聊天历史导航器：挂在聊天输入框 GameObject 上（Util.GetOrAddComponent，0.1.17a Util.cs:262），
+    /// 聊天历史导航器：挂在聊天输入框 GameObject 上（Util.GetOrAddComponent，0.1.18c Util.cs:262），
     /// 输入框聚焦期间轮询 ↑/↓ 键翻看历史并回填。
     /// </summary>
     /// <remarks>

@@ -8,19 +8,19 @@ using UnityEngine;
 namespace DT_Tools.Features.StrokeTools
 {
     /// <summary>
-    /// 路线解读：钩住 DrawingManager.EndLocalStroke（0.1.17a DrawingManager.cs:390，与画线测速同钩，各自 Prefix 互不干扰）。
+    /// 路线解读：钩住 DrawingManager.EndLocalStroke（0.1.18c DrawingManager.cs:390，与画线测速同钩，各自 Prefix 互不干扰）。
     /// </summary>
     /// <remarks>
     /// Prefix 在 _active 置空（DrawingManager.cs:397）前读取笔画；该方法只由本地画布调用，远端笔画不经此处。
-    /// 坐标换算同测速：Stroke.Points 为平板局部坐标，世界→平板比例 = MapData.MinimapScale（0.1.17a UI_TutorialTablet.cs:2157），兜底 0.094（0.1.17a Util.cs:887）；世界坐标 = 局部坐标 ÷ scale。
-    /// 房间识别（与官方一致）：格子 = 世界坐标 ÷ 224 − MapData.MapOffset（0.1.16b Server.Game/AreaManager.cs:79 GetArea，ValidPosition :89 含边界）；格子值 = Managers.Data.MapArray[x][y]（DataManager.cs:28，byte 即 ERoomType，Protocol/ERoomType.cs），0 为 DefaultRoom。房间名 = Managers.GetText(枚举名)（0.1.17a UI_ChatDevicePopup.cs:471）。
+    /// 坐标换算同测速：Stroke.Points 为平板局部坐标，世界→平板比例 = MapData.MinimapScale（0.1.18c UI_TutorialTablet.cs:2146），兜底 0.094（0.1.18c Util.cs:893）；世界坐标 = 局部坐标 ÷ scale。
+    /// 房间识别（与官方一致）：格子 = 世界坐标 ÷ 224 − MapData.MapOffset（0.1.18c Server.Game/AreaManager.cs:74 GetArea，ValidPosition :82，边界 :89）；格子值 = Managers.Data.MapArray[x][y]（DataManager.cs:28，byte 即 ERoomType，Protocol/ERoomType.cs），0 为 DefaultRoom。房间名 = Managers.GetText(枚举名)（0.1.18c UI_ChatDevicePopup.cs:475）。
     /// 沿线按 SampleStep 细分采样，连续同房间合并，走廊可按配置过滤。结果经聊天广播（Managers.Voice.SendChatMessage）全房可见。
     /// </remarks>
     [HarmonyPatch(typeof(DrawingManager), nameof(DrawingManager.EndLocalStroke))]
     internal static class StrokeRoutePatch
     {
         /// <summary>
-        /// 官方世界→小地图比例兜底（0.1.16b Util.cs:887（待核对） / UI_GameTablet.cs:1189）。
+        /// 官方世界→小地图比例兜底（0.1.18c Util.cs / UI_GameTablet.cs:1189）。
         /// </summary>
         private const float FallbackRatio = 0.094f;
 

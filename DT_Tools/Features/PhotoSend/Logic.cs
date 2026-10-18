@@ -12,8 +12,8 @@ namespace DT_Tools.Features.PhotoSend
     /// <summary>
     /// 照片发送执行逻辑：解析来源（本地/http）→ 读图 → 缩放 → JPEG 压到 ≤160KB →
     /// 构造 C_CHAT_PHOTO 直发（SlotIndex=-1，不触碰 PhotoManager._shots/_sentPhotoIds；
-    /// 房主端数据通道不校验 SlotIndex，0.1.17a Server.Game/HostPacketHandler.cs:552；
-    /// 回包 SlotIndex&lt;0 不落重发缓存，0.1.17a PhotoManager.cs:773）。
+    /// 房主端数据通道不校验 SlotIndex，0.1.18c Server.Game/HostPacketHandler.cs:552；
+    /// 回包 SlotIndex&lt;0 不落重发缓存，0.1.18c PhotoManager.cs:773）。
     /// </summary>
     /// <remarks>
     /// 文字说明在本地图压缩成功后、发送前发出（保证"先文字后图片"的聊天顺序，失败不打空炮）。
@@ -22,7 +22,7 @@ namespace DT_Tools.Features.PhotoSend
     /// </remarks>
     internal static class PhotoSendLogic
     {
-        private const int JpegLimitBytes = 163840;   // 原版上限（0.1.16b PhotoManager.cs:700（待核对）)
+        private const int JpegLimitBytes = 163840;   // 原版上限（0.1.18c PhotoManager.cs)
         private const long DownloadLimitBytes = 20L * 1024 * 1024; // 网络图片下载上限，防超大文件撑爆内存
         private const int DownloadTimeoutMs = 10000;
 
@@ -33,7 +33,7 @@ namespace DT_Tools.Features.PhotoSend
             "用法：![文字](本地路径或http链接)，文字可空。例：![](cat.jpg)、![证据](https://a.com/x.jpg)";
 
         /// <summary>
-        /// PhotoManager.ConsumeBudget 私有方法（0.1.17a PhotoManager.cs:715），发送后同步客户端节流预算。
+        /// PhotoManager.ConsumeBudget 私有方法（0.1.18c PhotoManager.cs:715），发送后同步客户端节流预算。
         /// </summary>
         // Patches.System 命名空间会遮蔽全局 System，须写 global::（AGENTS.md §9 约束 3）
         private static readonly global::System.Reflection.MethodInfo ConsumeBudgetMethod =
@@ -185,6 +185,75 @@ namespace DT_Tools.Features.PhotoSend
         }
 
         /// <summary>
+        /// 图片字节解码为 Texture2D。GIF 取第一帧，其余格式交给 LoadImage（PNG/JPEG）。
+        /// </summary>
+        /// <remarks>
+        /// GIF 先按文件头判断，不先试 LoadImage：结果不依赖 Unity 对 GIF 的内部行为；
+        /// GIF 的解码器由配置 GifDecoder 选择（系统 GDI+ 或内置解码）。须主线程。
+        /// </remarks>
+        /// <param name="image">图片的原始字节。</param>
+        /// <param name="error">失败时的中文原因；成功时为 null。</param>
+        /// <returns>可读的 RGBA32 纹理；失败时为 null。</returns>
+        private static Texture2D DecodeToTexture(byte[] image, out string error)
+        {
+            error = null;
+            if (GifFirstFrame.IsGif(image))
+            {
+                int gifW;
+                int gifH;
+                byte[] rgba;
+                string gifError;
+                bool decoded = PhotoSendFeature.GifDecoder == GifDecoderType.SystemDrawing
+                    ? GifSystemDrawing.TryDecode(image, out gifW, out gifH, out rgba, out gifError)
+                    : GifFirstFrame.TryDecode(image, out gifW, out gifH, out rgba, out gifError);
+                if (!decoded)
+                {
+                    error = $"GIF 解码失败：{gifError}";
+                    return null;
+                }
+                return CreateTextureFromTopDownRgba(gifW, gifH, rgba);
+            }
+
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (ImageConversion.LoadImage(texture, image))
+            {
+                return texture;
+            }
+            UnityEngine.Object.Destroy(texture);
+            error = "图片解码失败（仅支持 jpg/png/gif，gif 取第一帧）";
+            return null;
+        }
+
+        /// <summary>
+        /// 把自上而下排列的 RGBA 字节写入新建的 Texture2D。
+        /// </summary>
+        /// <remarks>
+        /// Unity 的 SetPixels32 从左下角开始按行排列，与图像的自上而下相反，因此逐行翻转。
+        /// </remarks>
+        /// <param name="width">宽度，单位像素。</param>
+        /// <param name="height">高度，单位像素。</param>
+        /// <param name="rgba">自上而下排列的 RGBA 字节，长度为 width * height * 4。</param>
+        /// <returns>可读的 RGBA32 纹理。</returns>
+        private static Texture2D CreateTextureFromTopDownRgba(int width, int height, byte[] rgba)
+        {
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                int srcRow = y * width * 4;
+                int dstRow = (height - 1 - y) * width;
+                for (int x = 0; x < width; x++)
+                {
+                    int s = srcRow + x * 4;
+                    pixels[dstRow + x] = new Color32(rgba[s], rgba[s + 1], rgba[s + 2], rgba[s + 3]);
+                }
+            }
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            return texture;
+        }
+
+        /// <summary>
         /// 图片字节解码 → 先按原分辨率编码，超 160KB 再按缩放模式降级。
         /// </summary>
         /// <remarks>
@@ -201,11 +270,10 @@ namespace DT_Tools.Features.PhotoSend
             outW = 0;
             outH = 0;
 
-            Texture2D source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (!ImageConversion.LoadImage(source, image))
+            Texture2D source = DecodeToTexture(image, out string decodeError);
+            if (source == null)
             {
-                UnityEngine.Object.Destroy(source);
-                return "图片解码失败（支持 jpg/png/bmp/gif）";
+                return decodeError;
             }
 
             int quality = Mathf.Clamp(PhotoSendFeature.JpegQuality, 30, 95);
@@ -215,7 +283,7 @@ namespace DT_Tools.Features.PhotoSend
 
             if (jpeg == null || jpeg.Length > JpegLimitBytes)
             {
-                // 原图太大 → 按缩放模式压缩（0.1.16b PhotoManager 无缩放，此为本功能扩展）
+                // 原图太大 → 按缩放模式压缩（0.1.18c PhotoManager 无缩放，此为本功能扩展）
                 int maxSide = Mathf.Clamp(PhotoSendFeature.MaxSide, 128, 1024);
                 int minSide = Mathf.Clamp(PhotoSendFeature.MinSide, 64, 512);
                 float srcMax = Mathf.Max(source.width, source.height);
@@ -244,7 +312,7 @@ namespace DT_Tools.Features.PhotoSend
                     outW = w;
                     outH = h;
                 }
-                // 质量比例搜索：与原版 EncodeAdaptive 同思路（0.1.17a PhotoManager.cs:600-623），
+                // 质量比例搜索：与原版 EncodeAdaptive 同思路（0.1.18c PhotoManager.cs:600-623），
                 // 按体积比例估算下一档质量，比线性盲降更快贴住 160KB 且不跌进低质量糊图；
                 // Original 模式放宽到 30（用户选择了分辨率优先）
                 int floorQuality = PhotoSendFeature.ScaleMode == ScaleModeType.Original ? 30 : 55;
@@ -308,7 +376,7 @@ namespace DT_Tools.Features.PhotoSend
                 SlotIndex = -1,
                 Data = global::Google.Protobuf.ByteString.CopyFrom(jpeg)
             });
-            // 与原版 SubmitPhoto 一致消费客户端节流预算（0.1.17a PhotoManager.cs:672）
+            // 与原版 SubmitPhoto 一致消费客户端节流预算（0.1.18c PhotoManager.cs:672）
             ConsumeBudgetMethod?.Invoke(Managers.Photo, null);
             Log.Info<PhotoSendFeature>($"{name} 已发送：{jpeg.Length / 1024}KB（{outW}x{outH}px）");
             return null;
@@ -337,7 +405,7 @@ namespace DT_Tools.Features.PhotoSend
         }
 
         /// <summary>
-        /// 逐级减半降采样（原版 ResampleTo 同思路，0.1.17a PhotoManager.cs:566，级数不封顶）：
+        /// 逐级减半降采样（原版 ResampleTo 同思路，0.1.18c PhotoManager.cs:566，级数不封顶）：
         /// Unity Blit 只做单次线性采样，大比例一次缩会跳像素发糊；先 box 逐级减半到 2 倍内，
         /// 末次再 bilinear 到目标。输入纹理一律销毁，返回新纹理。须主线程。
         /// </summary>

@@ -32,11 +32,14 @@ namespace DT_Tools.Features.TabletQol
     /// ② **「提交线索」二次确认**：卡片上的 `PropositionButton` 一点就提交且不可撤回
     ///    （`UI_ClueSubItem.OnClickPropositionButton` 直接发 `C_SUBMIT_PROPOSITION`，转储 :86488-86500）
     ///    ⇒ 拦下来先弹确认栏；确认栏里**内嵌一张原版线索卡片**（`Managers.UI.MakeSubItem<UI_ClueSubItem>`
-    ///    + `SetInfo` + `InitPopupClue`，照抄游戏自己的用法，转储 :52838-52840），按钮也是**克隆原版按钮**
-    ///    ⇒ 视觉与原版一致，不再自己拼图。
-    ///
-    /// 纯客户端（`FeatureSide.Client`）：只改自己屏幕上的 UI，不影响别人，也不需要房主装。
+    ///    + `SetInfo`），按钮也是**克隆原版按钮** ⇒ 视觉与原版一致，不再自己拼图。
     /// </summary>
+    /// <remarks>
+    /// 纯客户端（FeatureSide.Client）：只改自己屏幕上的 UI，不影响别人，也不需要房主装。
+    /// ① 滚动条：聊天/线索列表加可拖拽滚动条。游戏从不用 UnityEngine.UI.Scrollbar（0.1.18c 全文 0 处，已核对），列表只靠 ScrollRect 的拖拽/滚轮（UI_ScrollDrag.cs），长列表翻页很累。默认贴边（BarOffset=0），可点轨道翻页（BarTrackClickPages）。
+    /// ② 「提交线索」二次确认：PropositionButton 一点就提交且不可撤回（UI_ClueSubItem.cs:351 OnClickPropositionButton 直接发 C_SUBMIT_PROPOSITION，:356）。拦下来先弹确认栏，栏内内嵌一张原版线索卡片（照抄 MakeSubItem&lt;UI_ClueSubItem> + SetInfo，SetInfo 内部已 Init + Refresh），按钮也克隆原版，视觉与原版一致。0.1.18c 已删除 InitPopupClue ⇒ 本模块按名探测、存在才调（缺失即跳过），0.1.17a 与 0.1.18c 两版都能跑；写死调用会让 JIT 在 Show 层抛 MissingMethodException，EmbedCard 的 try/catch 兜不住，整个确认栏只剩遮罩（2026-10-18 实测）。
+    /// 两个列表（_chatScroll / ClueSrollRect）在会议与调查里是同一个 UI_GameTablet 的同一块，两阶段默认都开「线索」页（DefaultSection()（UI_GameTablet.cs:1004）/ IsInvestigation（:424）），因此挂两个点（Init 与 Section setter）才能两阶段都生效。
+    /// </remarks>
     [PatchFeature(
         "客户端体验优化：① 给平板聊天/线索列表、发信机聊天栏（公共与秘密频道）、设置→举报页玩家列表挂可拖拽滚动条（贴边、可点轨道翻页；举报页的滚动区在游戏内本是禁用状态，挂条时会一并打开）；② 点「提交线索」先弹二次确认栏（内嵌一张原版线索卡片，确认后才提交）。两项可分别开关（客户端，自己装生效）。",
         defaultEnabled: false,

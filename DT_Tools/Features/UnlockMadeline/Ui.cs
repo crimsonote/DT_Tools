@@ -16,7 +16,7 @@ namespace DT_Tools.Features.UnlockMadeline
     internal static class UnlockMadelineUi
     {
         // 裁切参数（来源：DT_Tools v1 实测标定，目标图集为游戏自带
-        // Madeline_standing.sprite / Mastermind_SD.sprite；0.1.16b 未改动这些
+        // Madeline_standing.sprite / Mastermind_SD.sprite
         // 资源布局。Unity 纹理坐标 Y 向上。版本升级若立绘图集变化需重新标定。）
 
         /// <summary>
@@ -79,7 +79,7 @@ namespace DT_Tools.Features.UnlockMadeline
         private const string SomeoneMapWhiteKey = "Someone_Map_White.sprite";
 
         /// <summary>
-        /// ResourceManager 缓存字典（私有字段 _resources：0.1.17a ResourceManager.cs:11）。
+        /// ResourceManager 缓存字典（私有字段 _resources：0.1.18c ResourceManager.cs:11）。
         /// </summary>
         /// <param name="rm">资源管理器。</param>
         /// <returns>资源管理器的缓存字典。</returns>
@@ -414,7 +414,7 @@ namespace DT_Tools.Features.UnlockMadeline
         }
 
         /// <summary>
-        /// UI_Base.GetImage 为 protected：0.1.17a UI_Base.cs:113。
+        /// UI_Base.GetImage 为 protected：0.1.18c UI_Base.cs:113。
         /// </summary>
         /// <param name="ui">UI 组件。</param>
         /// <param name="idx">绑定器中的图片槽索引。</param>
@@ -423,7 +423,7 @@ namespace DT_Tools.Features.UnlockMadeline
             => AccessTools.Method(typeof(UI_Base), "GetImage")?.Invoke(ui, new object[] { idx }) as Image;
 
         /// <summary>
-        /// UI_Base.GetObject 为 protected：0.1.17a UI_Base.cs:93。
+        /// UI_Base.GetObject 为 protected：0.1.18c UI_Base.cs:93。
         /// </summary>
         /// <param name="ui">UI 组件。</param>
         /// <param name="idx">绑定器中的对象槽索引。</param>
@@ -432,7 +432,7 @@ namespace DT_Tools.Features.UnlockMadeline
             => AccessTools.Method(typeof(UI_Base), "GetObject")?.Invoke(ui, new object[] { idx }) as GameObject;
 
         /// <summary>
-        /// UI_Base.GetText 为 protected：0.1.17a UI_Base.cs:103。
+        /// UI_Base.GetText 为 protected：0.1.18c UI_Base.cs:103。
         /// </summary>
         /// <param name="ui">UI 组件。</param>
         /// <param name="idx">绑定器中的文本槽索引。</param>
@@ -442,7 +442,7 @@ namespace DT_Tools.Features.UnlockMadeline
 
         /// <summary>
         /// 选人面板立绘容器（UI_PickPopup.SetStanding 用 GetObject(6)，
-        /// 0.1.16b UI_PickPopup.cs:428（待核对）)：原版 switch 未覆盖 Madeline，图区恒空，
+        /// 0.1.18c UI_PickPopup.cs)：原版 switch 未覆盖 Madeline，图区恒空，
         /// 此处创建/复用一个常驻 Image 并挂到容器上。
         /// </summary>
         /// <param name="container">选人面板的立绘容器。</param>
