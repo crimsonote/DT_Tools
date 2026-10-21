@@ -48,7 +48,37 @@ const menu = ref('');
 const exportDialog = ref(null);
 const confirmScope = ref('');
 
+/** 线索栏偏好：null=跟随宽度（窄屏收起、宽屏展开），true/false=玩家手动指定。 */
+const CLUE_PREF_KEY = 'dt_tablet_clue_v1';
+const NARROW_WIDTH = 640;
+const cluePref = ref(readCluePref());
+const narrow = ref(false);
+let resizeObserver = null;
+
+function readCluePref() {
+  try {
+    const v = localStorage.getItem(CLUE_PREF_KEY);
+    if (v === '1') return true;
+    if (v === '0') return false;
+  } catch {
+    // 隐私模式下 localStorage 可能不可用，退回自动
+  }
+  return null;
+}
+
+function toggleClue() {
+  const next = !clueVisible.value;
+  cluePref.value = next;
+  try {
+    localStorage.setItem(CLUE_PREF_KEY, next ? '1' : '0');
+  } catch {
+    // 记不住偏好也不影响本次切换
+  }
+}
+
 const clueList = computed(() => orderClues(clues.value));
+/** 线索栏是否展开：手动偏好优先，否则窄屏收起、宽屏展开。 */
+const clueVisible = computed(() => (cluePref.value === null ? !narrow.value : cluePref.value));
 /** 局编号由聊天与线索共同计算，同一局在两边的编号一致。 */
 const roundNo = computed(() => roundNumbering([...lines.value, ...clues.value]));
 const canSendPhoto = computed(() => stateCode.value === 'Trial' && canType.value);
@@ -301,10 +331,20 @@ async function doClear() {
 onMounted(() => {
   poller.start();
   clock = setInterval(() => { tick.value = Date.now(); }, 250);
+  // 窗口宽度由桌面壳决定，不能用视口媒体查询，直接观察根元素
+  if (typeof ResizeObserver !== 'undefined' && rootEl.value) {
+    resizeObserver = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect?.width || 0;
+      narrow.value = w > 0 && w < NARROW_WIDTH;
+    });
+    resizeObserver.observe(rootEl.value);
+  }
 });
 onUnmounted(() => {
   poller.stop();
   clearInterval(clock);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
 });
 </script>
 
@@ -317,6 +357,12 @@ onUnmounted(() => {
         <span class="flag">{{ canType ? '可发言' : '不可发言' }}</span>
       </div>
       <div class="actions">
+        <button
+          class="tb-btn"
+          :class="{ primary: clueVisible }"
+          :title="clueVisible ? '收起线索栏，让聊天占满窗口' : '展开线索栏'"
+          @click="toggleClue"
+        >线索 {{ clueList.length }}</button>
         <div class="menu-wrap">
           <button class="tb-btn" @click="toggleMenu('chat')">导出聊天记录 ▾</button>
           <div v-if="menu === 'chat'" class="menu">
@@ -353,7 +399,7 @@ onUnmounted(() => {
     </div>
     <div v-else-if="error" class="notice err">读取失败：{{ error }}</div>
 
-    <div class="panes">
+    <div class="panes" :class="{ narrow, 'has-clue': clueVisible }">
       <section class="pane chat-pane">
         <div ref="chatEl" class="chat-scroll" @scroll="onChatScroll">
           <TabletChat :lines="lines" :numbering="roundNo" @copy-photo="copyPhoto" @save-photo="savePhoto" />
@@ -378,7 +424,7 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section class="pane clue-pane">
+      <section v-show="clueVisible" class="pane clue-pane">
         <div class="clue-scroll">
           <TabletClues :clues="clueList" :numbering="roundNo" />
         </div>
@@ -423,6 +469,10 @@ onUnmounted(() => {
 .notice { font-size: 12px; color: var(--accent-amber); border: 1px dashed rgba(245, 197, 66, 0.4); border-radius: var(--radius-sm); padding: 6px 10px; }
 .notice.err { color: var(--accent-red); border-color: rgba(255, 82, 82, 0.4); }
 .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; }
+/* 线索收起时聊天占满整窗 */
+.panes:not(.has-clue) { grid-template-columns: minmax(0, 1fr); }
+/* 窄屏（手机/窄窗口）：线索改为在聊天下方展开，不挤压聊天宽度 */
+.panes.narrow.has-clue { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 42%); }
 .pane { min-height: 0; display: flex; flex-direction: column; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .chat-scroll, .clue-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .empty { text-align: center; font-size: 12px; color: var(--text-2); padding: 30px 0; }
