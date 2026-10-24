@@ -196,6 +196,9 @@ namespace DT_Tools.WebConsole
             router.Add("POST", "/api/tablet/photo", Api.WebTabletApi.HandlePhotoUpload);
             router.Add("GET", "/api/tablet/photo", Api.WebTabletApi.HandlePhotoGet);
             router.Add("POST", "/api/tablet/clear", Api.WebTabletApi.HandleClear);
+            // 表情：emotes（列表）必须注册在 emote（发送）之前——路由按前缀匹配
+            router.Add("GET", "/api/tablet/emotes", Api.WebTabletApi.HandleEmotes);
+            router.Add("POST", "/api/tablet/emote", Api.WebTabletApi.HandleEmote);
             router.Add("GET", "/api/mp3/state", Api.Mp3Api.HandleState);
             router.Add("POST", "/api/mp3/play", Api.Mp3Api.HandlePlay);
             router.Add("POST", "/api/mp3/index", Api.Mp3Api.HandleIndex);

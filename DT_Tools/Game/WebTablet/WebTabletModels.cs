@@ -15,6 +15,10 @@ namespace DT_Tools.Game.WebTablet
         public const string Photo = "photo";
         /// <summary>阶段切换标记。</summary>
         public const string State = "state";
+        /// <summary>系统通知（玩家加入/离开房间）。</summary>
+        public const string System = "system";
+        /// <summary>表情（玩家发送的表情包）。</summary>
+        public const string Emoticon = "emoticon";
     }
 
     /// <summary>
@@ -48,6 +52,19 @@ namespace DT_Tools.Game.WebTablet
         public string Text;
         /// <summary>照片条目的存储键，见 WebTabletStore.GetPhoto。</summary>
         public int PhotoKey;
+        /// <summary>表情条目的表情编号（Kind == Emoticon 时有效）。</summary>
+        public int EmoticonId;
+    }
+
+    /// <summary>
+    /// 一个可用表情：编号与游戏内槽位。
+    /// </summary>
+    public sealed class WebTabletEmote
+    {
+        /// <summary>表情编号，对应游戏 Emotion_&lt;id&gt; 资源。</summary>
+        public int Id;
+        /// <summary>装备槽位（1–8）。</summary>
+        public int Slot;
     }
 
     /// <summary>

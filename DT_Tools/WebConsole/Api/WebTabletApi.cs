@@ -26,6 +26,8 @@ namespace DT_Tools.WebConsole.Api
         public static void HandleState(HttpListenerContext ctx)
         {
             long since = ParseLong(ctx.Request.QueryString["since"]);
+            // 聊天上限是热配置：每次拉取都同步一次（SetMaxLines 只是赋值，HTTP 线程可安全调用）
+            WebTabletStore.SetMaxLines(WebTabletFeature.MaxLines);
             WebTabletSnapshot snap = WebTabletStore.Snapshot(since);
             if (snap.StateCode.Length == 0 && Engine.Enabled<WebTabletFeature>())
             {
@@ -45,11 +47,60 @@ namespace DT_Tools.WebConsole.Api
                 seq = snap.Seq,
                 state = new { code = snap.StateCode, label = snap.StateLabel },
                 photoCooldownMs = WebTabletStore.PhotoCooldownMs(),
+                lineCap = WebTabletStore.MaxLines,
                 canType = WebTabletText.CanTypeInState(snap.StateCode),
                 typeReason = WebTabletText.TypeBlockReason(snap.StateCode, snap.StateLabel),
                 lines = snap.Lines.Select(ToLineDto).ToList(),
                 clues = snap.Clues.Select(ToClueDto).ToList(),
             }));
+        }
+
+        /// <summary>
+        /// GET /api/tablet/emotes — 本机已装备的表情列表。
+        /// </summary>
+        /// <param name="ctx">HTTP 请求上下文。</param>
+        public static void HandleEmotes(HttpListenerContext ctx)
+        {
+            CommandResult result = WebConsole.RunOnMain(() =>
+            {
+                if (!Engine.Enabled<WebTabletFeature>())
+                    return CommandResult.Success(new { enabled = false, emotes = new object[0] });
+
+                var emotes = WebTabletBridge.EquippedEmotes()
+                    .Select(e => new { id = e.Id, slot = e.Slot })
+                    .ToList();
+                return CommandResult.Success(new { enabled = true, emotes });
+            });
+            HttpServer.WriteJson(ctx.Response, result);
+        }
+
+        /// <summary>
+        /// POST /api/tablet/emote {id} — 以本机身份发送一个表情。
+        /// </summary>
+        /// <param name="ctx">HTTP 请求上下文。</param>
+        public static void HandleEmote(HttpListenerContext ctx)
+        {
+            if (!Engine.Enabled<WebTabletFeature>())
+            {
+                HttpServer.WriteJson(ctx.Response, CommandResult.Fail("disabled", new { message = "平板电脑未启用" }));
+                return;
+            }
+
+            JObject body = ApiUtil.ParseBody(ctx);
+            if (body == null)
+            {
+                HttpServer.WriteJson(ctx.Response, CommandResult.Fail("invalid body"));
+                return;
+            }
+
+            int emoticonId = (int?)body["id"] ?? 0;
+            WriteMain(ctx, () =>
+            {
+                string error = WebTabletBridge.SendEmoticon(emoticonId);
+                return error == null
+                    ? CommandResult.Success(new { message = "表情已发送" })
+                    : CommandResult.Fail("rejected", new { message = error });
+            });
         }
 
         /// <summary>
@@ -203,6 +254,7 @@ namespace DT_Tools.WebConsole.Api
             isDead = l.IsDead,
             text = l.Text,
             photoKey = l.PhotoKey,
+            emoticonId = l.EmoticonId,
             round = l.Round,
         };
 

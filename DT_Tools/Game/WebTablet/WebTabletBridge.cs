@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using Data;
@@ -56,6 +57,124 @@ namespace DT_Tools.Game.WebTablet
                 IsDead = dead,
                 Text = message ?? "",
             });
+        }
+
+        /// <summary>
+        /// 记录一条“玩家加入/离开房间”系统通知。
+        /// </summary>
+        /// <remarks>
+        /// 只在大厅阶段记录：对局中的 S_SPAWN/S_DESPAWN 是角色生成/消失，不是进出房间。
+        /// 离开必须在 Harmony Prefix 调用（原方法会先 Despawn，Postfix 时玩家缓存已被删掉）。
+        /// </remarks>
+        /// <param name="playerId">玩家编号。</param>
+        /// <param name="joined">true 为加入，false 为离开。</param>
+        public static void RecordJoinLeave(int playerId, bool joined)
+        {
+            if (Managers.Game == null || Managers.Game.State != EGameState.Lobby)
+                return;
+            if (Managers.Player != null && Managers.Player.MyPlayerID == playerId)
+                return;
+
+            Player player = Managers.Player?.GetPlayerCache(playerId);
+            string name = NameOf(player);
+            WebTabletStore.AddLine(new WebTabletLine
+            {
+                Kind = WebTabletKind.System,
+                Time = NowStamp(),
+                PlayerId = playerId,
+                Name = name,
+                Avatar = WebTabletAvatar.OfPlayer(player),
+                IsMine = false,
+                IsDead = false,
+                Text = joined ? $"{name} 加入了房间" : $"{name} 离开了房间",
+            }, $"JL:{(joined ? "J" : "L")}:{playerId}:{NowStamp()}");
+        }
+
+        /// <summary>
+        /// 记录一条表情（S_USE_EMOTION，服务端广播回客户端后由补丁调用）。
+        /// </summary>
+        /// <param name="playerId">发送者编号。</param>
+        /// <param name="emoticonId">表情编号，对应游戏内 Emotion_&lt;id&gt; 资源。</param>
+        public static void RecordEmoticon(int playerId, int emoticonId)
+        {
+            Player player = Managers.Player?.GetPlayerCache(playerId);
+            WebTabletStore.AddLine(new WebTabletLine
+            {
+                Kind = WebTabletKind.Emoticon,
+                Time = NowStamp(),
+                PlayerId = playerId,
+                Name = NameOf(player),
+                Avatar = WebTabletAvatar.OfPlayer(player),
+                IsMine = IsMine(playerId),
+                IsDead = Managers.Player != null && Managers.Player.KnownDeadIds.Contains(playerId),
+                EmoticonId = emoticonId,
+            });
+        }
+
+        /// <summary>
+        /// 本机已装备的表情（槽位 1–8），供 WebUI 表情栏使用。
+        /// </summary>
+        /// <returns>按槽位升序的表情列表；库存未就绪时为空列表。</returns>
+        public static List<WebTabletEmote> EquippedEmotes()
+        {
+            var list = new List<WebTabletEmote>();
+            var inventory = Managers.Inventory;
+            if (inventory == null)
+                return list;
+
+            IReadOnlyList<int> ids = inventory.EquippedEmoticonIds;
+            for (int i = 0; i < ids.Count && i < 8; i++)
+            {
+                if (ids[i] > 0)
+                    list.Add(new WebTabletEmote { Id = ids[i], Slot = i + 1 });
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// 发送一个表情（C_USE_EMOTION）。
+        /// </summary>
+        /// <remarks>
+        /// 阶段与存活判定对齐 0.1.18c UI_EmotionSubItem.CanUseEmotion（大厅/生存/侦探，裁判仅讨论）。
+        /// 服务端 Handle_C_USE_EMOTION 只校验 State != Possess，不校验拥有与装备。
+        /// </remarks>
+        /// <param name="emoticonId">表情编号。</param>
+        /// <returns>null 表示已发出；否则为拒绝原因。</returns>
+        public static string SendEmoticon(int emoticonId)
+        {
+            if (emoticonId <= 0)
+                return "表情无效";
+            if (Managers.Game == null || !Managers.Game.IsAlive)
+                return "当前不能发送表情";
+            if (Managers.Game.IsSpectator)
+                return "观战中不能发送表情";
+            if (Managers.Player?.MyPlayer != null && Managers.Player.MyPlayer.State == EPlayerState.Possess)
+                return "当前不能发送表情";
+
+            EGameState state = CurrentState();
+            if (state != EGameState.Lobby && state != EGameState.Survive &&
+                state != EGameState.Detective && state != EGameState.Trial)
+                return "当前阶段不能发送表情";
+
+            if (state == EGameState.Trial)
+            {
+                var trial = (Managers.UI?.SceneUI as UI_GameScene)?.TrialUI;
+                if (trial == null || trial.State != ETrialState.Discuss)
+                    return "只能在讨论阶段发送表情";
+            }
+
+            var sink = Managers.Network?.GameServer;
+            if (sink == null)
+                return "未连接到游戏服务器";
+
+            sink.Send(new C_USE_EMOTION { EmoticonId = emoticonId });
+
+            // 服务端非裁判阶段只发给 SharedPlayers（不含发送者），原版 UI 发送后会本地显示；
+            // WebUI 发送必须补这一下，否则自己既看不到气泡，平板也记不到这条。
+            if (state != EGameState.Trial && Managers.Player?.MyPlayer != null)
+                Managers.Player.MyPlayer.UseEmotion(emoticonId);
+
+            return null;
         }
 
         /// <summary>

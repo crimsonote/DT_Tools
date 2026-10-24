@@ -634,6 +634,8 @@ public sealed class XxxModule { }
 | `/api/tablet/send`、`photo` | POST | 平板电脑：发言 / 上传 JPEG（base64）照片（冷却中拒绝） |
 | `/api/tablet/clear` | POST | 平板电脑：按范围清理本地记录。body `{scope}`：`chat`（聊天与照片）/ `clues` / `all`，缺省或未知值拒绝 |
 | `/api/tablet/photo?key=N` | GET | 平板电脑：照片原始 JPEG |
+| `/api/tablet/emotes` | GET | 平板电脑：本机已装备的表情列表（`{enabled, emotes:[{id, slot}]}`） |
+| `/api/tablet/emote` | POST | 平板电脑：发送表情。body `{id}`，阶段判定同游戏内表情（大厅/生存/侦探，裁判仅讨论） |
 | `/api/fs/list?path=目录` | GET | 只读目录浏览（见下） |
 | `/api/meta` | GET | 能力发现。返回 `{ok, wsPort}` |
 | `/login` | POST | 鉴权（见下） |
@@ -819,6 +821,8 @@ public sealed class XxxModule { }
 - 头像：Madeline 与 Mastermind 共用资源，头像键统一为 `Mastermind`（`WebTabletAvatar`）。SD 原图裁切框为 760×760，左上角 (644, 260)，缩放为 192px，文件在 `apps/tablet/avatars/`。
 - 发言：仅允许 `Lobby` 与 `Trial`（`WebTabletText.CanTypeInState`）。游戏服务端 `RelayNormalChat` 还放行 `PickCharacter` 与 `TotalResult`，平板有意不开放。发送经 `Managers.Voice.SendChatMessage`，必须在 `WebConsole.RunOnMain` 中执行。
 - 照片：仅在 `Trial` 且 `ETrialState.Discuss` 时发送。以 `C_CHAT_PHOTO{SlotIndex=-1}` 发出，不占用本机相册槽位（`PhotoManager.Receive` 只在 `SlotIndex >= 0` 时写映射）。服务端校验 JPEG 魔数与 160KB 上限（`Server.Game/HostPacketHandler.cs` 的 `Handle_C_CHAT_PHOTO`）。
+- 进出通知：`PacketHandler.Handle_S_ADD_PLAYER`（0.1.18c :45948）后缀记录加入，`Handle_S_LEAVE_GAME`（:45819）**前缀**记录离开（原方法会先 Despawn，后缀拿不到名字）；只在大厅阶段记录，条目 `kind=system`，前端居中显示。
+- 表情：`PacketHandler.Handle_S_USE_EMOTION`（0.1.18c :46203）后缀记录，`kind=emoticon`；WebUI 表情面板经 `/api/tablet/emotes` 取本机已装备的 8 个槽位，发送走 `POST /api/tablet/emote`（`C_USE_EMOTION`）。表情图由 `emotion_assets_all` 的 `Emotion_<id>_eng.sprite` 导出到 `webui-src/src/apps/tablet/emoticons/<id>.png`（128px PNG）。
 - 不做：不改变游戏状态、不写配置文件、不持久化。导出在浏览器内完成（文本为 `.txt`，图片为分页 `.png`）。
 - 照片冷却：服务端 `GameRoom.TryConsumePhotoBudget` 为每人一格令牌、每秒回 0.2 格（5 秒一张），超出时直接丢弃照片、不报错。客户端 `PhotoManager` 有同算法的预算，仅用于游戏内界面。平板发图前检查冷却（`WebTabletBridge.SendPhoto`），发送后经 `PhotoManager.ConsumeBudget`（private，0.1.18c `PhotoManager.cs:715`）扣减，使游戏内发图与平板发图共用一份客户端预算。`Features/WebTablet/Patch.PhotoBudget.cs` 后缀该方法，据 `_budgetTokens`（:49）与 `_budgetTickMs`（:51）计算冷却截止时刻，存入 `WebTabletStore`；`/api/tablet/state` 以剩余毫秒下发。冷却无法被客户端察觉的服务端丢弃，只能尽量避免。
 - 分局：`WebTabletStore` 在阶段切换到 `Lobby` 时递增局号，与游戏 `GameManagerEX.StartLobby` 清空线索的边界一致。线索与命题的去重键都带局号（游戏内时间 `SurviveTime` 每局从零开始，跨局同键会被静默丢弃）。局号只用于分段，不删除数据：旧局线索保留，便于结算后复盘与导出。前端 `orderClues` 按局分组，较早的局在前（与聊天一致）；局内与游戏 `UI_GameTablet.RefreshClueList` 的 `orderby` 完全一致：时间从早到晚 → 命题在前 → 对象玩家编号 → 房间编号 → 到达顺序。线索 DTO 带 `targetId`、`roomId` 供此排序使用。聊天条目同样带 `round`。局编号由聊天与线索共同计算（`roundNumbering([...lines, ...clues])`），段首「—— 第 N 局 ——」在聊天栏、线索栏、导出弹窗、导出文本与导出图片中一致插入。

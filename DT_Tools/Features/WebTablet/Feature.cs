@@ -19,6 +19,21 @@ namespace DT_Tools.Features.WebTablet
     public sealed class WebTabletFeature
     {
         /// <summary>
+        /// 聊天流最多保留的条数；0 表示不裁剪。
+        /// </summary>
+        /// <remarks>
+        /// 旧实现固定 1000 条。改为配置后由 <see cref="WebTabletStore.SetMaxLines"/> 热更新
+        /// （<c>HandleState</c> 每次读取，改配置立即生效）。
+        /// </remarks>
+        [Config("聊天流最多保留多少条（0 = 不限制）。默认 10000；改小会在下次入库时裁掉最旧的记录。", Min = 0, Max = 100000)]
+        public static int MaxLines = 10000;
+
+        /// <summary>装载/热开启时应用聊天上限（启动读档不触发 OnEnabled，故两处都要）。</summary>
+        private static void OnLoaded() => WebTabletStore.SetMaxLines(MaxLines);
+
+        private static void OnEnabled() => WebTabletStore.SetMaxLines(MaxLines);
+
+        /// <summary>
         /// 热关闭：清空已采集的内容与阶段记录（AGENTS.md §8 副作用清理）。
         /// </summary>
         private static void OnDisabled() => WebTabletStore.Reset();

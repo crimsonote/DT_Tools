@@ -135,6 +135,10 @@ export const API = {
   tabletPhotoUrl: (key) => '/api/tablet/photo?key=' + key,
   /** scope：chat（聊天与照片）| clues（线索）| all（全部）。 */
   tabletClear: (scope) => post('/api/tablet/clear', { scope }),
+  /** 本机已装备的表情列表。 */
+  tabletEmotes: () => request('/api/tablet/emotes'),
+  /** 发送一个表情（id 为游戏内表情编号）。 */
+  tabletEmote: (id) => post('/api/tablet/emote', { id }),
   /** 照片原始 JPEG（用于复制与另存为）；失败时抛错。 */
   tabletPhotoBlob: async (key) => {
     const res = await fetch('/api/tablet/photo?key=' + key);

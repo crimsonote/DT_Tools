@@ -5,6 +5,7 @@ import { pickImageFile } from '../../composables/pickImage.js';
 import TabletChat from './TabletChat.vue';
 import TabletClues from './TabletClues.vue';
 import TabletExportDialog from './TabletExportDialog.vue';
+import { emoteSrc } from './tabletEmotes.js';
 import { orderClues, roundNumbering, formatChatText, formatClueText, fileStampOf } from './tabletFormat.js';
 import { renderChatParts, renderClueParts, downloadBlob, downloadText, fileToJpegBase64, imageBlobToPng } from './tabletImage.js';
 
@@ -15,7 +16,7 @@ import { renderChatParts, renderClueParts, downloadBlob, downloadText, fileToJpe
 
 const POLL_MS = 800;
 const PHOTO_LIMIT = 163840;
-const LINE_CAP = 1000;
+const lineCap = ref(1000);
 const CLEAR_TEXT = {
   chat: '清空本地聊天记录（含照片）？线索保留，游戏内容不受影响。',
   clues: '清空本地线索？聊天记录保留，游戏内容不受影响。',
@@ -47,6 +48,39 @@ const tick = ref(Date.now());
 const menu = ref('');
 const exportDialog = ref(null);
 const confirmScope = ref('');
+
+/** 表情面板：本机已装备的表情由后端从库存读取。 */
+const emotes = ref([]);
+const emoteOpen = ref(false);
+const emoteBusy = ref(false);
+
+async function loadEmotes() {
+  try {
+    const j = await API.tabletEmotes();
+    emotes.value = j?.data?.emotes || [];
+  } catch {
+    emotes.value = [];
+  }
+}
+
+function toggleEmotes() {
+  emoteOpen.value = !emoteOpen.value;
+  if (emoteOpen.value) loadEmotes();
+}
+
+async function sendEmote(id) {
+  if (emoteBusy.value || !id) return;
+  emoteBusy.value = true;
+  try {
+    const j = await API.tabletEmote(id);
+    if (!j.ok) flash(j?.data?.message || '表情发送失败', true);
+    else emoteOpen.value = false;
+  } catch {
+    flash('表情发送失败', true);
+  } finally {
+    emoteBusy.value = false;
+  }
+}
 
 /** 线索栏偏好：null=跟随宽度（窄屏收起、宽屏展开），true/false=玩家手动指定。 */
 const CLUE_PREF_KEY = 'dt_tablet_clue_v1';
@@ -134,6 +168,7 @@ async function poll() {
   canType.value = !!d.canType;
   typeReason.value = d.typeReason || '';
   clues.value = d.clues || [];
+  lineCap.value = Number(d.lineCap) || 0;
   const cool = Number(d.photoCooldownMs) || 0;
   cooldownUntil.value = cool > 0 ? Date.now() + cool : 0;
 
@@ -150,7 +185,9 @@ async function poll() {
   if (incoming.length) {
     const wasAtBottom = chatEl.value ? nearBottom(chatEl.value) : true;
     const merged = lines.value.concat(incoming);
-    lines.value = merged.length > LINE_CAP ? merged.slice(merged.length - LINE_CAP) : merged;
+    lines.value = lineCap.value > 0 && merged.length > lineCap.value
+      ? merged.slice(merged.length - lineCap.value)
+      : merged;
     if (wasAtBottom || stickBottom) scrollToBottom();
   }
   cursor.value = d.seq;
@@ -406,6 +443,24 @@ onUnmounted(() => {
           <div v-if="!lines.length" class="empty">暂无聊天记录</div>
         </div>
         <div class="input-bar">
+          <div class="emote-wrap">
+            <button class="tb-btn" :disabled="enabled === false" title="发送表情" @click="toggleEmotes">表情</button>
+            <div v-if="emoteOpen" class="emote-panel">
+              <button
+                v-for="e in emotes"
+                :key="e.id"
+                type="button"
+                class="emote-cell"
+                :disabled="emoteBusy"
+                :title="`槽位 ${e.slot}`"
+                @click="sendEmote(e.id)"
+              >
+                <img :src="emoteSrc(e.id)" alt="" draggable="false" />
+                <span>{{ e.slot }}</span>
+              </button>
+              <div v-if="!emotes.length" class="emote-empty">没有可用表情</div>
+            </div>
+          </div>
           <button
             class="tb-btn"
             :disabled="!canSendPhoto || photoBusy || photoWait > 0"
@@ -477,6 +532,14 @@ onUnmounted(() => {
 .chat-scroll, .clue-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .empty { text-align: center; font-size: 12px; color: var(--text-2); padding: 30px 0; }
 .input-bar { display: flex; align-items: center; gap: 6px; padding: 8px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.emote-wrap { position: relative; flex: none; }
+.emote-panel { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; display: grid; grid-template-columns: repeat(4, 64px); gap: 6px; padding: 8px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); box-shadow: var(--menu-shadow); }
+.emote-cell { position: relative; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; background: var(--surface-0); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; padding: 2px; }
+.emote-cell:hover { border-color: var(--line-strong); background: rgba(140, 180, 255, 0.08); }
+.emote-cell:disabled { opacity: 0.5; cursor: default; }
+.emote-cell img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.emote-cell span { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--text-2); }
+.emote-empty { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-2); padding: 4px 2px; }
 .chat-input { flex: 1; min-width: 0; background: var(--surface-0); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-0); font-size: 13px; padding: 6px 9px; }
 .chat-input:disabled { opacity: 0.6; }
 .chat-input::placeholder { color: var(--text-2); }

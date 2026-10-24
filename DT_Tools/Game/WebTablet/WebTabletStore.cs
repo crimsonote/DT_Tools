@@ -13,8 +13,8 @@ namespace DT_Tools.Game.WebTablet
     /// </remarks>
     public static class WebTabletStore
     {
-        /// <summary>聊天流保留的最大条数，超出从最旧的一端丢弃。</summary>
-        public const int MaxLines = 1000;
+        /// <summary>聊天流保留的最大条数（0 = 不裁剪），由功能配置热更新。</summary>
+        private static int _maxLines = 1000;
         /// <summary>线索表保留的最大条数。</summary>
         public const int MaxClues = 500;
         /// <summary>照片缓存的最大张数。每张不超过 WebTabletText.MaxPhotoBytes。</summary>
@@ -35,6 +35,16 @@ namespace DT_Tools.Game.WebTablet
         private static int _photoReadyTick;
         private static int _round = 1;
 
+        /// <summary>当前聊天流上限（0 = 不裁剪）。</summary>
+        public static int MaxLines => _maxLines;
+
+        /// <summary>
+        /// 设置聊天流上限；0 表示不限制。只影响之后的入库，已存在的旧记录不会被主动删除。
+        /// </summary>
+        /// <param name="value">上限条数；负数按 0 处理。</param>
+        public static void SetMaxLines(int value)
+            => _maxLines = value < 0 ? 0 : value;
+
         /// <summary>
         /// 追加一条聊天条目。传入 dedupeKey 时，同一键只会入库一次（用于命题气泡可能被重复上报的情况）。
         /// 去重键带上局号：游戏内时间每局从零开始，不同局可能出现相同的键。
@@ -49,7 +59,7 @@ namespace DT_Tools.Game.WebTablet
                 line.Round = _round;
                 line.Seq = ++_seq;
                 _lines.Add(line);
-                while (_lines.Count > MaxLines) _lines.RemoveAt(0);
+                while (_maxLines > 0 && _lines.Count > _maxLines) _lines.RemoveAt(0);
             }
         }
 
