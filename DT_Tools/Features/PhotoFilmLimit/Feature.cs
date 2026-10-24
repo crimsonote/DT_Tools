@@ -1,4 +1,4 @@
-using DT_Tools.Core.Attributes;
+﻿using DT_Tools.Core.Attributes;
 
 namespace DT_Tools.Features.PhotoFilmLimit
 {
@@ -14,7 +14,7 @@ namespace DT_Tools.Features.PhotoFilmLimit
         "拍照胶卷上限：把每局可拍照片数从原版 3 张提高到配置值（默认 5 张）。只改客户端显示与上限，服务端校验不变。",
         defaultEnabled: true,
         side: FeatureSide.Client,
-        Tags = FeatureTag.GameIntel | FeatureTag.UiHud,
+        Tags = FeatureTag.GameEvidence | FeatureTag.UiHud,
         Author = "crimsonote")]
     public sealed class PhotoFilmLimitFeature
     {
