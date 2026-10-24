@@ -46,6 +46,7 @@ const rootEl = ref(null);
 let stickBottom = true;
 
 const input = ref('');
+const inputEl = ref(null);
 const sending = ref(false);
 const photoBusy = ref(false);
 const cooldownUntil = ref(0);
@@ -274,7 +275,8 @@ const poller = createPoller(poll, POLL_MS);
 let clock = null;
 
 async function send() {
-  const text = input.value.trim();
+  // 输入框允许多行显示，但游戏聊天本身是单行：发送前把换行并成空格
+  const text = input.value.trim().replace(/\s*\r?\n\s*/g, ' ');
   if (!text || !canType.value || sending.value) return;
   sending.value = true;
   const j = await API.tabletSend(text);
@@ -285,12 +287,23 @@ async function send() {
     return;
   }
   input.value = '';
+  nextTick(autoGrow);
   stickBottom = true;
   poll();
 }
 
+/** 输入框随内容自动增高（最多 120px，超出后内部滚动），保证长句始终可见。 */
+function autoGrow() {
+  const el = inputEl.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+}
+
 function onEnter(e) {
   if (e.isComposing) return;
+  // Shift+Enter 换行，单独 Enter 发送
+  if (e.shiftKey) return;
   e.preventDefault();
   send();
 }
@@ -611,14 +624,16 @@ onUnmounted(() => {
             :title="photoTitle"
             @click="pickPhoto"
           >{{ photoButtonText }}</button>
-          <input
+          <textarea
+            ref="inputEl"
             v-model="input"
             class="chat-input"
-            type="text"
+            rows="1"
             :disabled="!canType"
             :placeholder="placeholder"
+            @input="autoGrow"
             @keydown.enter="onEnter"
-          />
+          ></textarea>
           <button class="tb-btn primary" :disabled="!canType || !input.trim() || sending" @click="send">发送</button>
         </div>
       </section>
@@ -703,7 +718,7 @@ onUnmounted(() => {
 .emote-cell img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .emote-cell span { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--text-2); }
 .emote-empty { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-2); padding: 4px 2px; }
-.chat-input { flex: 1; min-width: 0; background: var(--surface-0); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-0); font-size: 13px; padding: 6px 9px; }
+.chat-input { flex: 1; min-width: 0; background: var(--surface-0); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-0); font-size: 13px; line-height: 1.45; padding: 6px 9px; resize: none; max-height: 120px; overflow-y: auto; }
 .chat-input:disabled { opacity: 0.6; }
 .chat-input::placeholder { color: var(--text-2); }
 .toast { position: absolute; top: 12px; right: 14px; z-index: 40; background: var(--surface-2); border: 1px solid var(--accent-cyan-dim); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 12px; color: var(--text-0); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); max-width: 60%; }
