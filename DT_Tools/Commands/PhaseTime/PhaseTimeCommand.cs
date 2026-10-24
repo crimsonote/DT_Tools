@@ -1,4 +1,4 @@
-using DT_Tools.Commands;
+﻿using DT_Tools.Commands;
 using DT_Tools.Core.Attributes;
 
 namespace DT_Tools.Commands.PhaseTime
