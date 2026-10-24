@@ -129,7 +129,8 @@ export const API = {
   gamepadToggle: (button) => post('/api/gamepad/toggle', { button }),
   gamepadReset: () => post('/api/gamepad/reset'),
   // 平板电脑应用（实验性）：增量拉取（since 为已收到的最大序号）、发言、照片上传与读取、清理
-  tabletState: (since) => request('/api/tablet/state?since=' + since),
+  tabletState: (since, tail = 0) =>
+    request(`/api/tablet/state?since=${since}&tail=${tail}`),
   tabletSend: (text) => post('/api/tablet/send', { text }),
   tabletPhoto: (data) => post('/api/tablet/photo', { data }),
   tabletPhotoUrl: (key) => '/api/tablet/photo?key=' + key,
@@ -139,6 +140,9 @@ export const API = {
   tabletEmotes: () => request('/api/tablet/emotes'),
   /** 发送一个表情（id 为游戏内表情编号）。 */
   tabletEmote: (id) => post('/api/tablet/emote', { id }),
+  /** 往上翻：取比 before 更早的聊天条目。 */
+  tabletHistory: (before, limit = 200) =>
+    request(`/api/tablet/history?before=${before}&limit=${limit}`),
   /** 照片原始 JPEG（用于复制与另存为）；失败时抛错。 */
   tabletPhotoBlob: async (key) => {
     const res = await fetch('/api/tablet/photo?key=' + key);

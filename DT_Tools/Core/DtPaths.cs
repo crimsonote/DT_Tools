@@ -25,6 +25,11 @@ namespace DT_Tools.Core
         public static string GamepadMapping => Under("gamepad", "mapping.json");
 
         /// <summary>
+        /// 平板电脑聊天历史（跨重启保留）。
+        /// </summary>
+        public static string WebTabletHistory => Under("tablet", "history.json");
+
+        /// <summary>
         /// 默认照片目录（PhotoSend / LiveDraw 共用）。
         /// </summary>
         public static string DefaultPhotoFolder => Under("photos");

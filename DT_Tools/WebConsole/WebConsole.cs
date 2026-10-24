@@ -192,6 +192,7 @@ namespace DT_Tools.WebConsole
             router.Add("POST", "/api/gamepad/reset", Api.GamepadApi.HandleReset);
             // 平板电脑应用（实验性）：状态轮询、发言、照片上传与下载、清理
             router.Add("GET", "/api/tablet/state", Api.WebTabletApi.HandleState);
+            router.Add("GET", "/api/tablet/history", Api.WebTabletApi.HandleHistory);
             router.Add("POST", "/api/tablet/send", Api.WebTabletApi.HandleSend);
             router.Add("POST", "/api/tablet/photo", Api.WebTabletApi.HandlePhotoUpload);
             router.Add("GET", "/api/tablet/photo", Api.WebTabletApi.HandlePhotoGet);

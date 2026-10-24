@@ -35,6 +35,21 @@ namespace DT_Tools.Game.WebTablet
         private static int _photoReadyTick;
         private static int _round = 1;
 
+        /// <summary>聊天流是否有未落盘的改动，由 WebTabletHistory 轮询消费。</summary>
+        private static bool _dirty;
+
+        /// <summary>当前局号（由阶段切换递增，持久化后恢复）。</summary>
+        public static int Round => _round;
+
+        /// <summary>下一个条目将使用的序号减一（持久化后恢复）。</summary>
+        public static long MaxSeq => _seq;
+
+        /// <summary>聊天流是否有未保存的改动。</summary>
+        public static bool Dirty => _dirty;
+
+        /// <summary>标记聊天流已落盘。</summary>
+        public static void MarkClean() => _dirty = false;
+
         /// <summary>当前聊天流上限（0 = 不裁剪）。</summary>
         public static int MaxLines => _maxLines;
 
@@ -59,6 +74,7 @@ namespace DT_Tools.Game.WebTablet
                 line.Round = _round;
                 line.Seq = ++_seq;
                 _lines.Add(line);
+                _dirty = true;
                 while (_maxLines > 0 && _lines.Count > _maxLines) _lines.RemoveAt(0);
             }
         }
@@ -197,6 +213,108 @@ namespace DT_Tools.Game.WebTablet
         }
 
         /// <summary>
+        /// 用持久化的历史替换聊天流（启动时加载）。照片条目没有可恢复的字节，直接丢弃。
+        /// </summary>
+        /// <param name="lines">历史条目，可为 null。</param>
+        /// <param name="seq">历史最大序号，恢复后新条目从这里继续递增。</param>
+        /// <param name="round">历史局号。</param>
+        public static void LoadHistory(List<WebTabletLine> lines, long seq, int round)
+        {
+            lock (_sync)
+            {
+                _lines.Clear();
+                _keys.RemoveWhere(k => k.StartsWith("line:", StringComparison.Ordinal));
+                if (lines != null)
+                {
+                    for (int i = 0; i < lines.Count; i++)
+                    {
+                        var line = lines[i];
+                        if (line == null || line.Kind == WebTabletKind.Photo)
+                            continue;   // 照片字节不落盘，无法恢复
+                        _lines.Add(line);
+                    }
+                }
+
+                while (_maxLines > 0 && _lines.Count > _maxLines) _lines.RemoveAt(0);
+
+                long lastSeq = _lines.Count > 0 ? _lines[_lines.Count - 1].Seq : 0;
+                _seq = Math.Max(seq, lastSeq);
+                _round = Math.Max(1, round);
+                _epoch++;
+                _dirty = false;
+            }
+        }
+
+        /// <summary>
+        /// 取最后 <paramref name="tail"/> 条的快照（首次加载用：不必把全部历史推给前端）。
+        /// </summary>
+        /// <param name="tail">要取的条数；小于等于 0 时返回空列表。</param>
+        /// <returns>快照对象，列表为副本，可在锁外使用。</returns>
+        public static WebTabletSnapshot SnapshotTail(int tail)
+        {
+            lock (_sync)
+            {
+                var lines = new List<WebTabletLine>();
+                int count = Math.Max(0, tail);
+                int start = Math.Max(0, _lines.Count - count);
+                for (int i = start; i < _lines.Count; i++)
+                    lines.Add(_lines[i]);
+
+                return new WebTabletSnapshot
+                {
+                    Epoch = _epoch,
+                    Seq = _seq,
+                    StateCode = _stateCode,
+                    StateLabel = _stateLabel,
+                    Lines = lines,
+                    Clues = new List<WebTabletClue>(_clues),
+                };
+            }
+        }
+
+        /// <summary>
+        /// 取序号小于 <paramref name="before"/> 的最后 <paramref name="limit"/> 条（界面往上翻用）。
+        /// </summary>
+        /// <param name="before">当前已加载的最早序号。</param>
+        /// <param name="limit">最多返回条数。</param>
+        /// <returns>按序号升序的条目副本；没有更早的条目时为空列表。</returns>
+        public static List<WebTabletLine> SnapshotBefore(long before, int limit)
+        {
+            lock (_sync)
+            {
+                var result = new List<WebTabletLine>();
+                if (limit <= 0)
+                    return result;
+
+                for (int i = _lines.Count - 1; i >= 0 && result.Count < limit; i--)
+                {
+                    if (_lines[i].Seq < before)
+                        result.Add(_lines[i]);
+                }
+
+                result.Reverse();
+                return result;
+            }
+        }
+
+        /// <summary>
+        /// 把更早的历史前插到显示区（界面往上翻）。不改变序号与局号。
+        /// </summary>
+        /// <param name="older">按序号升序的旧条目。</param>
+        public static void PrependOlder(List<WebTabletLine> older)
+        {
+            lock (_sync)
+            {
+                if (older == null || older.Count == 0)
+                    return;
+
+                _lines.InsertRange(0, older);
+                while (_maxLines > 0 && _lines.Count > _maxLines) _lines.RemoveAt(0);
+                _dirty = true;
+            }
+        }
+
+        /// <summary>
         /// 功能关闭时调用：清空全部内容，并忘记阶段，下次启用时由 WebTabletBridge.SyncState 重新同步。
         /// </summary>
         public static void Reset()
@@ -208,6 +326,7 @@ namespace DT_Tools.Game.WebTablet
                 _stateLabel = "";
                 _photoReadyTick = 0;
                 _round = 1;
+                _dirty = false;
             }
         }
 
@@ -242,6 +361,7 @@ namespace DT_Tools.Game.WebTablet
             _photos.Clear();
             _photoOrder.Clear();
             _keys.RemoveWhere(k => k.StartsWith("line:", StringComparison.Ordinal));
+            _dirty = true;
         }
 
         private static void ClearCluesLocked()
