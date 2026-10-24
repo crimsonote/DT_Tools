@@ -22,8 +22,12 @@ namespace DT_Tools.WebConsole.Api
 
         internal sealed class Item
         {
-            public string Path = "";    // 本地绝对路径或 http(s) 链接
+            public string Path = "";    // 本地绝对路径或 http(s) 链接；网易云为 netease:<id>
             public string Label = "";   // 展示名（文件名），添加时推导
+            public string Kind = "local";   // 曲目类型：local | https | netease
+            public string Alias = "";   // 自定义标签（仅显示，不改文件名）
+            /// <summary>网易云曲目音质；空则播放时回退全局 NeteaseLevel。</summary>
+            public string Level = "";
         }
 
         internal sealed class ListEntry
@@ -35,7 +39,7 @@ namespace DT_Tools.WebConsole.Api
 
         internal sealed class Store
         {
-            public int Version = 2;
+            public int Version = 3;
             public float Volume = 0.85f;
             public bool Mic = true;
             public bool Local = true;
@@ -49,6 +53,10 @@ namespace DT_Tools.WebConsole.Api
             /// 界面当前显示的歌单。与「正在播放的歌单」相互独立：浏览别的歌单不会打断播放上下文。
             /// </summary>
             public string ActiveId = "";
+            public string NeteaseLevel = DT_Tools.Game.NeteaseMusic.DefaultLevel;
+            public string NeteaseFallbackIp = DT_Tools.Game.NeteaseMusic.DefaultFallbackIp;
+            public string NeteaseIpMode = "ipinfo";   // ipinfo（默认）| custom
+            public string NeteaseUserAgent = DT_Tools.Game.NeteaseMusic.DefaultUserAgent;
 
             public List<ListEntry> Lists = new List<ListEntry>();
         }
@@ -260,7 +268,25 @@ namespace DT_Tools.WebConsole.Api
         /// <param name="listId">歌单 id，为空时取当前歌单。</param>
         /// <param name="path">曲目路径或链接。</param>
         /// <returns>下标；歌单不存在时为 -1。</returns>
-        internal static int Ensure(string listId, string path)
+        internal static int Ensure(string listId, string path) => Ensure(listId, path, InferKind(path), null, null);
+
+        /// <summary>
+        /// 入指定歌单（同一歌单内按路径去重）。label 为空时以文件名作为展示名。
+        /// </summary>
+        internal static int Ensure(string listId, string path, string kind, string label)
+            => Ensure(listId, path, kind, label, null);
+
+        /// <summary>
+        /// 入指定歌单（同一歌单内按路径去重）。label 为空时以文件名作为展示名。
+        /// level 仅对网易云有效；空则播放时用全局 NeteaseLevel。
+        /// </summary>
+        /// <param name="listId">歌单 id。</param>
+        /// <param name="path">曲目路径或链接（网易云为 netease:&lt;id&gt;）。</param>
+        /// <param name="kind">曲目类型：local | https | netease。</param>
+        /// <param name="label">展示名；为空时取文件名。</param>
+        /// <param name="level">网易云音质码；可空。</param>
+        /// <returns>曲目下标；歌单不存在时为 -1。</returns>
+        internal static int Ensure(string listId, string path, string kind, string label, string level)
         {
             var list = Resolve(listId);
             if (list == null)
@@ -268,10 +294,133 @@ namespace DT_Tools.WebConsole.Api
             int index = list.Items.FindIndex(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
             if (index >= 0)
                 return index;
-            list.Items.Add(new Item { Path = path, Label = System.IO.Path.GetFileName(path) });
+            string shown = string.IsNullOrWhiteSpace(label) ? System.IO.Path.GetFileName(path) : label.Trim();
+            string k = string.IsNullOrEmpty(kind) ? InferKind(path) : kind;
+            string lv = k == "netease" ? NormalizeItemLevel(level) : "";
+            list.Items.Add(new Item
+            {
+                Path = path,
+                Label = shown,
+                Kind = k,
+                Level = lv,
+            });
             Save();
             return list.Items.Count - 1;
         }
+
+        /// <summary>
+        /// 编辑曲目：可改展示名、别名、路径（https/网易云）、音质（仅网易云）。
+        /// path 变更时按路径去重（与已有其它项冲突则失败）。
+        /// </summary>
+        internal static bool UpdateItem(string listId, int index, string label, string alias, string newPath, string level, out string error)
+        {
+            error = null;
+            var list = Resolve(listId);
+            if (list == null)
+            {
+                error = "歌单不存在";
+                return false;
+            }
+            if (index < 0 || index >= list.Items.Count)
+            {
+                error = "曲目下标无效";
+                return false;
+            }
+            var item = list.Items[index];
+            string kind = string.IsNullOrEmpty(item.Kind) ? InferKind(item.Path) : item.Kind;
+
+            if (newPath != null)
+            {
+                string path = newPath.Trim();
+                if (path.Length == 0)
+                {
+                    error = "路径不能为空";
+                    return false;
+                }
+                // 与其它条目冲突
+                int clash = list.Items.FindIndex(i =>
+                    !ReferenceEquals(i, item) &&
+                    string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
+                if (clash >= 0)
+                {
+                    error = "歌单里已有相同路径/链接的曲目";
+                    return false;
+                }
+                item.Path = path;
+                item.Kind = InferKind(path);
+                kind = item.Kind;
+            }
+
+            if (label != null)
+            {
+                string shown = label.Trim();
+                if (shown.Length > 0)
+                    item.Label = shown.Length > MaxNameLength ? shown.Substring(0, MaxNameLength) : shown;
+            }
+
+            if (alias != null)
+                item.Alias = NormalizeAlias(alias);
+
+            if (kind == "netease")
+            {
+                // level == null 表示本次不改；空串表示清除为跟随全局
+                if (level != null)
+                    item.Level = NormalizeItemLevel(level);
+            }
+            else
+            {
+                item.Level = "";
+            }
+
+            Save();
+            return true;
+        }
+
+        /// <summary>曲目音质：空或非法则空串（播放时回退全局）。</summary>
+        internal static string NormalizeItemLevel(string level)
+        {
+            if (string.IsNullOrWhiteSpace(level))
+                return "";
+            string n = DT_Tools.Game.NeteaseMusic.NormalizeLevel(level);
+            // NormalizeLevel 非法会回 default；若输入本就不是合法档且被打回 default，仍写入 default
+            return n;
+        }
+
+        /// <summary>解析播放用音质：曲目 Level 非空用曲目，否则全局。</summary>
+        internal static string ResolvePlayLevel(Item item, Store store)
+        {
+            if (item != null && !string.IsNullOrWhiteSpace(item.Level))
+                return DT_Tools.Game.NeteaseMusic.NormalizeLevel(item.Level);
+            return DT_Tools.Game.NeteaseMusic.NormalizeLevel(store != null ? store.NeteaseLevel : null);
+        }
+
+        /// <summary>
+        /// 设置曲目的自定义标签（只改显示名，不改路径与文件名）。
+        /// </summary>
+        /// <param name="listId">歌单 id。</param>
+        /// <param name="index">曲目下标。</param>
+        /// <param name="alias">新标签，空串表示清除。</param>
+        /// <param name="error">失败时的中文原因。</param>
+        /// <returns>成功为 true。</returns>
+        internal static bool SetAlias(string listId, int index, string alias, out string error)
+        {
+            error = null;
+            var list = Resolve(listId);
+            if (list == null)
+            {
+                error = "歌单不存在";
+                return false;
+            }
+            if (index < 0 || index >= list.Items.Count)
+            {
+                error = "曲目下标无效";
+                return false;
+            }
+            list.Items[index].Alias = NormalizeAlias(alias);
+            Save();
+            return true;
+        }
+
 
         /// <summary>
         /// 移除歌单中的一首。
@@ -415,6 +564,33 @@ namespace DT_Tools.WebConsole.Api
             return store.Lists.Find(l => l.Id == id);
         }
 
+        /// <summary>自定义标签的最大长度（字符数）。</summary>
+        internal const int MaxAliasLength = 60;
+
+        /// <summary>
+        /// 由路径推断曲目类型：netease: 前缀为网易云，http(s) 为链接，其余为本地文件。
+        /// </summary>
+        /// <param name="path">曲目路径或链接。</param>
+        /// <returns>曲目类型。</returns>
+        internal static string InferKind(string path)
+        {
+            string p = (path ?? string.Empty).Trim();
+            if (p.StartsWith("netease:", StringComparison.OrdinalIgnoreCase)) return "netease";
+            if (p.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || p.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return "https";
+            return "local";
+        }
+
+        /// <summary>
+        /// 规范化自定义标签：去首尾空白，超过 MaxAliasLength 时截断。
+        /// </summary>
+        /// <param name="alias">用户输入的标签。</param>
+        /// <returns>规范化后的标签，可能为空串。</returns>
+        internal static string NormalizeAlias(string alias)
+        {
+            string a = (alias ?? string.Empty).Trim();
+            return a.Length > MaxAliasLength ? a.Substring(0, MaxAliasLength) : a;
+        }
+
         /// <summary>
         /// 补齐并修正从磁盘读到的数据：去掉空项、补 id 与默认名、保证至少一个歌单、保证 ActiveId 有效。
         /// </summary>
@@ -437,6 +613,13 @@ namespace DT_Tools.WebConsole.Api
                 {
                     if (string.IsNullOrEmpty(item.Label))
                         item.Label = System.IO.Path.GetFileName(item.Path);
+                    if (string.IsNullOrEmpty(item.Kind))
+                        item.Kind = InferKind(item.Path);
+                    item.Alias = NormalizeAlias(item.Alias);
+                    if (item.Kind == "netease")
+                        item.Level = NormalizeItemLevel(item.Level);
+                    else
+                        item.Level = "";
                 }
             }
             if (store.Lists.Count == 0)

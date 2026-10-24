@@ -3,7 +3,7 @@
 DT_Tools 是 Deadly Trick 的 BepInEx 5 插件。
 
 - 技术栈：C#、netstandard2.1、HarmonyX。
-- 游戏版本基准：`0.1.18c`。
+- 游戏版本基准：`0.1.21a`。
 - 正式版本号：`DT_Tools/DT_Tools.csproj` 里的 `<Version>`。
 - 本文件是本仓库唯一的架构与操作规则。
 - 改架构、改 API、改目录之前，必须先读本文件。
@@ -38,10 +38,10 @@ DT_Tools 是 Deadly Trick 的 BepInEx 5 插件。
 2. 每个补丁方法的第一行，必须写开关检查（§1）。
 3. 禁止 Features、Commands、Automation 三个域互相依赖。共享代码上浮到 `Game/`（§4）。
 4. 配置段名、键名禁止写字符串。禁止 `ConfigEntry<T>` 字段（§9 约束 5）。
-5. 引用游戏 API 之前，必须先核对游戏源码。私有成员必须带 `0.1.18c 文件:行号` 注释（§10）。
+5. 引用游戏 API 之前，必须先核对游戏源码。私有成员必须带 `0.1.21a 文件:行号` 注释（§10）。
 6. 日志只走 `Log` 门面。注释、日志、命令文案全用中文。禁止 `Debug.Log`（§11）。
 7. JSON 只走 `DT_Tools.Core.Json`。禁止手拼 JSON（§11）。
-8. 禁止修改 `0.1.18c/`、`libs/`、`DT_Tools/WebUI/`（§2、§12）。
+8. 禁止修改 `0.1.21a/`、`libs/`、`DT_Tools/WebUI/`（§2、§12）。
 9. 补丁有执行顺序依赖时，必须用 `[HarmonyPriority]`。禁止依赖挂载顺序（§5）。
 10. 多代理并行作业时，禁止运行 `dotnet build`（§3）。
 11. 禁止在仓库文件里写本机绝对路径（§3）。
@@ -58,7 +58,7 @@ DT_Tools 是 Deadly Trick 的 BepInEx 5 插件。
 
 | 术语 | 含义 |
 | --- | --- |
-| 游戏源码 | `0.1.18c/` 目录。游戏的反编译源码。一切 API 的核对基准 |
+| 游戏源码 | `0.1.21a/` 目录。游戏的反编译源码。一切 API 的核对基准 |
 | 功能 | `Features/` 下的一个功能目录。类上带 `[PatchFeature]` 与 `Tags` |
 | 补丁 | 一个 `[HarmonyPatch]` 类。对应一个 Harmony 补丁点 |
 | 配置段 | .cfg 里的一个 `[段名]`。由 Feature 或 Module 类推导 |
@@ -99,7 +99,7 @@ if (!Engine.Enabled<本功能Feature>()) return;
 | `webui-src/` | 前端源码工程 | Vue 3 + Vite 桌面壳 WebUI（见 §12） |
 | `docs/` | 文档 | 机制笔记与耐久结论。改动对应模块**前先查**（现有：`docs/观战者机制.md`） |
 | `libs/` | 只读 | 游戏程序集。编译时引用 |
-| `0.1.18c/` | 只读。在仓库外的工作区根部 | 游戏源码 |
+| `0.1.21a/` | 只读。在仓库外的工作区根部 | 游戏源码 |
 
 ### 用户数据目录
 
@@ -196,7 +196,7 @@ Plugin.cs（装配根）
   ├ Automation/  自动化模块域（纯发包/只读）
   └ WebConsole/  HTTP+WebSocket 服务、路由、鉴权、API（含 Mcp/ 桥接子域）
       └ WebUI/   前端桌面壳（构建产物）
-最底层：0.1.18c 游戏程序集
+最底层：0.1.21a 游戏程序集
 ```
 
 ### 依赖规则
@@ -231,14 +231,14 @@ Plugin.cs（装配根）
 
 标签是功能的分类方式。目录只用来放代码，不分类。一个单元可以同时属于几个领域。
 
-- 词表在 `Core/Attributes/FeatureTag.cs`（`[Flags]`，`ulong`，38 位）。
+- 词表在 `Core/Attributes/FeatureTag.cs`（`[Flags]`，`ulong`，39 位，bit 0–38）。
 - 字典在 `Core/Attributes/FeatureTagCatalog.cs`，给出分组、中文名、说明。
-- 四个分组：玩家、界面、玩法、系统。字典顺序即分组顺序。
+- 五个分组：玩家、界面、玩法、系统、外设。字典顺序即分组顺序。分组的稳定键由 `FeatureTagCatalog.GroupKeys` 给出（`player` / `ui` / `game` / `sys` / `peripheral`）。
 - 适用于四类单元：`[PatchFeature]`、`[AutomationModule]`、`[McpTool]`、`ICommand`（属性 `Tags`）。
 - 每个单元至少 1 个，最多 3 个。未定义的位、空标签、超过 3 个，加载时直接抛出。这和重名命名空间一样属于声明错误。
 - 新增标签：`FeatureTag` 末尾追加一位，`FeatureTagCatalog.Entries` 追加一条。两处同步。
 - 发布后的 bit 位不得重排或复用。标签会被 WebUI、清单和 API 引用。
-- 标签字典经 `/api/config/tags` 下发。WebUI 不写死任何标签文字。
+- 标签字典经 `/api/config/tags` 下发。成员、键与中文名由后端决定；WebUI 只持有译文（见 §12.3「界面语言」中的「功能标签」）。
 - 标签建议工具：`tools/suggest-tags`（开发期，不进插件）。它给建议和证据，不改源码。用法与指标见其 README。
   新增单元时先跑 `--unit`，再人工确认标签。
 
@@ -397,7 +397,7 @@ public sealed class XxxModule { }
 
 ### 约束 2：日志门面 `Log`
 
-- 游戏在全局命名空间有 `public static class Log`。位置：`0.1.18c/Log.cs`。
+- 游戏在全局命名空间有 `public static class Log`。位置：`0.1.21a/Log.cs`。
 - 本插件的日志门面也叫 `Log`。它放在 `DT_Tools` 根命名空间。
 - 不要“修复”这个布局。
 
@@ -447,14 +447,14 @@ public sealed class XxxModule { }
 
 ## 10. 游戏版本核对
 
-当前基准：`0.1.18c`。
+当前基准：`0.1.21a`。
 
 ### 写代码时
 
 - 引用游戏 API 之前，必须先在游戏源码里核对：存在性、可见性、签名。
 - 这条规则也管 `typeof(X)`、反射字符串、Traverse 成员名。
 - 私有成员用字符串定位（Traverse 或反射）。
-- 字符串定位处，必须加注释：`0.1.18c <文件>.cs:<行号>`。
+- 字符串定位处，必须加注释：`0.1.21a <文件>.cs:<行号>`。
 - 同名文件的注释，要带子目录前缀。
 - 能用 `nameof`，就必须用 `nameof`。
 
@@ -469,7 +469,7 @@ public sealed class XxxModule { }
 
 - `/agent` 有 4 条链。它们逐项判断服务端 StateList 的槽位。
 - 这些判断集中在 `Commands/Agent/Logic.ItemHelper.cs` 头部。
-- 位置：“设备 StateList 槽位布局表”。每行带 0.1.18c 行号。
+- 位置：“设备 StateList 槽位布局表”。每行带 0.1.21a 行号。
 - 游戏升级后，按这张表逐行复核。
 - 禁止新增没有锚点的槽位判断。
 
@@ -479,7 +479,7 @@ public sealed class XxxModule { }
 
 - 注释、配置描述、命令文案，全部用中文。
 - 注释要写机制依据：为什么能这么改。
-- 引用游戏源码时，必须带行号。引用未经校验时，写成 `0.1.18c 文件:行号（待核对）`。
+- 引用游戏源码时，必须带行号。引用未经校验时，写成 `0.1.21a 文件:行号（待核对）`。
 - 引用本文件时，写成 `AGENTS.md §章节号`。
 
 ### 日志
@@ -645,7 +645,7 @@ public sealed class XxxModule { }
 - 形状：`[{section, group, tags, enabledKey, entries:[…]}]`。
 - `group` 取 "automation" 或 "feature"。
 - `tags` = 功能标签键数组，由 `FeatureTagCatalog.Names(Engine.TagsOfSection(section))` 给出。基础设施段为空数组。
-- `GET /api/config/tags` 返回标签字典：`[{key, group, label, description}]`。
+- `GET /api/config/tags` 返回标签字典：`[{key, group, groupKey, label, description}]`。`key` 与 `groupKey` 是译文的查找键，`group` / `label` / `description` 是中文，缺译时回退用。
 - `reset` 带 key 时，后端拒绝跨段的同名重置。
 
 #### 假人 API
@@ -680,9 +680,8 @@ public sealed class XxxModule { }
 - 迁移：version 1 文件里光标层的 `none` 视为未设置，读取时迁移为跟随（v1 保存时把整张光标表都写成了 `none`）。
 - 生命周期：`OnPatched` 按 `Engine.Enabled` 补挂（启动读档不触发 `OnEnabled`），`OnEnabled` / `OnDisabled` 热切换。
 - 文件：`Game/Gamepad/`（纯逻辑与原生层）、`Features/Gamepad/Feature.cs`、`Features/Gamepad/Patch.CursorVisible.cs`、`WebConsole/Api/GamepadApi.cs`、`webui-src/src/apps/gamepad/GamepadApp.vue`。
-- 光标可见性：游戏的 `Managers.UpdateMouse`（私有，依据 0.1.18c `Managers.cs:243-266` 核对）在鼠标 3.0 秒无移动与点击后把 `Cursor.visible` 置为 false。`Features/Gamepad/Patch.CursorVisible.cs` 后缀该方法：光标模式生效（运行中、窗口在前台、处于光标模式）时重新置为 true；拍照模式不干预。依据 0.1.18c `Managers.cs:243-266`（已核对）。
+- 光标可见性：游戏的 `Managers.UpdateMouse`（私有，依据 0.1.21a `Managers.cs:243-266` 核对）在鼠标 3.0 秒无移动与点击后把 `Cursor.visible` 置为 false。`Features/Gamepad/Patch.CursorVisible.cs` 后缀该方法：光标模式生效（运行中、窗口在前台、处于光标模式）时重新置为 true；拍照模式不干预。依据 0.1.21a `Managers.cs:243-266`（已核对）。
 - 已知限制：只支持 XInput 手柄（Steam Input 默认设置会以虚拟 Xbox 手柄出现，可直接用）；摇杆转为数字键，没有模拟速度；右摇杆光标会移动真实系统光标；注入依赖游戏窗口在前台。
-- 作者字段为占位 `Claude（AI 助手）`，待替换为实名（AGENTS §7）。
 
 #### 目录浏览 API
 
@@ -727,7 +726,7 @@ public sealed class XxxModule { }
 | `dummy` | 假人管理 |
 | `mp3` | 随身MP3 |
 | `gamepad` | 手柄。只配置键位（映射）并实时显示读数；手柄只控制游戏，不操作 WebUI |
-| `tablet` | 平板电脑（实验性）。左侧聊天、右侧线索；导出文本或图片；粘贴图片发照片；照片复制与另存；按范围清理；大厅与学级裁判可发言（见 §12.4） |
+| `tablet` | 平板电脑（实验性）。左侧聊天、右侧线索；导出文本或图片；粘贴图片先预览确认再发照片；点击照片放大查看；照片复制与另存；按范围清理；大厅与学级裁判可发言（见 §12.4） |
 
 - 跨应用共享组件在 `apps/common/`，共 6 个：`SuggestPopup`、`FolderGrid`、`LogPanel`、`EntryList`、`CropperHost`、`FileBrowser`。
 - `FileBrowser` 是本机文件选择弹窗。数据源是 `/api/fs/list`。
@@ -770,12 +769,20 @@ public sealed class XxxModule { }
 #### 界面语言（i18n）
 
 - 语言集合 9 种，与游戏一致（JsonData 的 CHS、CHT、ENG、ESL、FRA、JPN、KOR、PTB、RUS）。`LOCALES` 在 `webui-src/src/i18n/index.js`：`game` 为游戏代码，`steam` 为新闻 RSS 的 `l=` 参数，须与后端 `SteamNewsApi.Languages` 一致。
-- 默认跟随浏览器：依次匹配 `navigator.languages`，都不匹配则英文。顶栏系统菜单「设置」可手动选择，偏好存 `localStorage` 键 `dt_locale_v1`（`auto` 或语言代码），仅本浏览器，不进后端配置。
+- 默认跟随浏览器：依次匹配 `navigator.languages`，都不匹配则英文。顶栏系统菜单「语言」可手动选择，偏好存 `localStorage` 键 `dt_locale_v1`（`auto` 或语言代码），仅本浏览器，不进后端配置。
 - 文字总表在 `i18n/messages.js`：每行一个键，9 列依次为 zh-CN、zh-TW、en、es、fr、ja、ko、pt-BR、ru。新增键必须填满 9 列；占位符写 `{name}`。
 - 组件里用 `t('键名')`，在模板或计算属性中调用即响应式刷新。`t()` 的回退顺序：当前语言 → 英文 → 中文源文 → 键名本身。
 - 游戏已有官方译法的词直接沿用游戏文本，不另起译名：设置（SETTINGS / Opciones / OPTIONS）、平板电脑（Tablet）、线索（Clue）、命题（statement）、学级裁判（Class Trial）、语言（Language）、取消（Cancel）、确定（Confirm）。
 - 日期与星期用 `Intl` 并跟随当前语言。
-- 覆盖范围：桌面壳（顶栏、Dock、桌面右键菜单、关于、软件更新、窗口按钮、设置）与小组件（Steam 在线、MCP 桥接、游戏新闻）。应用内部（平板、手柄、配置、自动化等）与命令输出尚未国际化，仍为中文，属于后续阶段。
+- 覆盖范围：桌面壳（顶栏、Dock、桌面右键菜单、关于、软件更新、窗口按钮、语言）与小组件（Steam 在线、MCP 桥接、游戏新闻）。配置页的功能标签（标签栏的分组名、标签名、悬停说明、状态与作用面筛选、标签栏控件、段说明的标签前缀、搜索框占位）已国际化。平板电脑的照片确认层与查看器文字已国际化（`tablet.photo.*`、`tablet.viewer.*`）；平板的其余文字仍为中文。配置页其余部分（工具栏、段详情、条目描述）、手柄、自动化等应用内部与命令输出尚未国际化，属于后续阶段。
+
+#### 功能标签（配置页）
+
+- 键来源：标签键 = `FeatureTag` 枚举名（如 `PlayerMove`），分组键 = `FeatureTagCatalog.GroupKeys` 的值。两者都是稳定英文标识，译文以此为键。
+- 译文键：`tag.label.<标签键>`（名称）、`tag.desc.<标签键>`（悬停说明）、`tag.group.<分组键>`（分组名）。控件文字在 `config.tags.*`。
+- 新增标签：后端 `FeatureTag` 与 `FeatureTagCatalog` 各追加一处（§5）；WebUI 在 `messages.js` 补上 `tag.label.<键>` 与 `tag.desc.<键>` 共 9 列。
+- 新增分组：`FeatureTagCatalog.GroupKeys` 追加一条，并补 `tag.group.<分组键>`。
+- 缺译时，`ConfigApp.vue` 的 `localized()` 回退到后端给出的中文。这是安全网，不是替代品：新增标签必须补译文。
 
 #### 前端铁律
 
@@ -817,19 +824,20 @@ public sealed class XxxModule { }
 - 采集是被动的：补丁挂在 `VoiceManager.EnqueueNormalChat`、`UI_GameTablet.AddClue`、`UI_GameTablet.AddPropositionMessage`、`UI_GameTablet.AddPhotoMessage`（私有，字符串定位）与 `GameManagerEX.State` 的 setter。每个补丁第一行是开关检查，只把数据转给 `Game/WebTablet/WebTabletBridge`。
 - 存储：`Game/WebTablet/WebTabletStore` 为纯内存、加锁、不依赖 Unity。写入在主线程，读取在 HTTP 线程，快照只复制列表。上限：聊天 1000 条，线索 500 条，照片 30 张（每张不超过 160KB）。功能关闭时 `Reset`（清空并忘记阶段）；界面的「清理」只 `Clear`（保留阶段，递增 `epoch`）。
 - 增量拉取：`GET /api/tablet/state?since=N` 返回序号大于 N 的聊天条目与全部线索，前端每 0.8 秒拉取一次。`epoch` 变化或 `seq` 回退时，前端丢弃本地列表并重新同步。
-- 文本规则：线索对象、地点、时间与头像按 0.1.18c `UI_ClueSubItem.FillText` 同源生成（`GetWhoText`、`FormatWhen`）；命题句调用 `Util.FormatProposition` 后去掉富文本标签。游戏升级后按这些行号复核。
+- 文本规则：线索对象、地点、时间与头像按 0.1.21a `UI_ClueSubItem.FillText` 同源生成（`GetWhoText`、`FormatWhen`）；命题句调用 `Util.FormatProposition` 后去掉富文本标签。游戏升级后按这些行号复核。
 - 头像：Madeline 与 Mastermind 共用资源，头像键统一为 `Mastermind`（`WebTabletAvatar`）。SD 原图裁切框为 760×760，左上角 (644, 260)，缩放为 192px，文件在 `apps/tablet/avatars/`。
 - 发言：仅允许 `Lobby` 与 `Trial`（`WebTabletText.CanTypeInState`）。游戏服务端 `RelayNormalChat` 还放行 `PickCharacter` 与 `TotalResult`，平板有意不开放。发送经 `Managers.Voice.SendChatMessage`，必须在 `WebConsole.RunOnMain` 中执行。
 - 照片：仅在 `Trial` 且 `ETrialState.Discuss` 时发送。以 `C_CHAT_PHOTO{SlotIndex=-1}` 发出，不占用本机相册槽位（`PhotoManager.Receive` 只在 `SlotIndex >= 0` 时写映射）。服务端校验 JPEG 魔数与 160KB 上限（`Server.Game/HostPacketHandler.cs` 的 `Handle_C_CHAT_PHOTO`）。
 - 进出通知：`PacketHandler.Handle_S_ADD_PLAYER`（0.1.18c :45948）后缀记录加入，`Handle_S_LEAVE_GAME`（:45819）**前缀**记录离开（原方法会先 Despawn，后缀拿不到名字）；只在大厅阶段记录，条目 `kind=system`，前端居中显示。
 - 表情：`PacketHandler.Handle_S_USE_EMOTION`（0.1.18c :46203）后缀记录，`kind=emoticon`；WebUI 表情面板经 `/api/tablet/emotes` 取本机已装备的 8 个槽位，发送走 `POST /api/tablet/emote`（`C_USE_EMOTION`）。表情图由 `emotion_assets_all` 的 `Emotion_<id>_eng.sprite` 导出到 `webui-src/src/apps/tablet/emoticons/<id>.png`（128px PNG）。
 - 不做：不改变游戏状态、不写配置文件、不持久化。导出在浏览器内完成（文本为 `.txt`，图片为分页 `.png`）。
-- 照片冷却：服务端 `GameRoom.TryConsumePhotoBudget` 为每人一格令牌、每秒回 0.2 格（5 秒一张），超出时直接丢弃照片、不报错。客户端 `PhotoManager` 有同算法的预算，仅用于游戏内界面。平板发图前检查冷却（`WebTabletBridge.SendPhoto`），发送后经 `PhotoManager.ConsumeBudget`（private，0.1.18c `PhotoManager.cs:715`）扣减，使游戏内发图与平板发图共用一份客户端预算。`Features/WebTablet/Patch.PhotoBudget.cs` 后缀该方法，据 `_budgetTokens`（:49）与 `_budgetTickMs`（:51）计算冷却截止时刻，存入 `WebTabletStore`；`/api/tablet/state` 以剩余毫秒下发。冷却无法被客户端察觉的服务端丢弃，只能尽量避免。
+- 照片冷却：服务端 `GameRoom.TryConsumePhotoBudget` 为每人一格令牌、每秒回 0.2 格（5 秒一张），超出时直接丢弃照片、不报错。客户端 `PhotoManager` 有同算法的预算，仅用于游戏内界面。平板发图前检查冷却（`WebTabletBridge.SendPhoto`），发送后经 `PhotoManager.ConsumeBudget`（private，0.1.21a `PhotoManager.cs:715`）扣减，使游戏内发图与平板发图共用一份客户端预算。`Features/WebTablet/Patch.PhotoBudget.cs` 后缀该方法，据 `_budgetTokens`（:49）与 `_budgetTickMs`（:51）计算冷却截止时刻，存入 `WebTabletStore`；`/api/tablet/state` 以剩余毫秒下发。冷却无法被客户端察觉的服务端丢弃，只能尽量避免。
 - 分局：`WebTabletStore` 在阶段切换到 `Lobby` 时递增局号，与游戏 `GameManagerEX.StartLobby` 清空线索的边界一致。线索与命题的去重键都带局号（游戏内时间 `SurviveTime` 每局从零开始，跨局同键会被静默丢弃）。局号只用于分段，不删除数据：旧局线索保留，便于结算后复盘与导出。前端 `orderClues` 按局分组，较早的局在前（与聊天一致）；局内与游戏 `UI_GameTablet.RefreshClueList` 的 `orderby` 完全一致：时间从早到晚 → 命题在前 → 对象玩家编号 → 房间编号 → 到达顺序。线索 DTO 带 `targetId`、`roomId` 供此排序使用。聊天条目同样带 `round`。局编号由聊天与线索共同计算（`roundNumbering([...lines, ...clues])`），段首「—— 第 N 局 ——」在聊天栏、线索栏、导出弹窗、导出文本与导出图片中一致插入。
 - 清理：`WebTabletStore.ClearChat`（递增 `epoch`，丢弃聊天与照片）、`ClearClues`（不递增 `epoch`）、`Clear`（两者都做）。界面「清理」为下拉菜单，三项均需确认。
 - 导出弹窗的分局勾选：每局标题有勾选框，全选关闭后点击标题即选中该局全部条目；该局已部分选中时点击同样补齐整局；标题框显示半选状态与「已选/总数」。
 - 导出：文本为单行命题（句内换行合并为空格，`tabletFormat.js` 的 `singleLine`）。图片（`tabletImage.js`）按 CSS 数值绘制，颜色取 `tokens.css` 同值，与界面保持一致；导出画布不读取 CSS 变量，改样式时两处要同步。导出弹窗的计数与全选只基于当前可见条目，聊天栏满员挤掉旧消息时不计入已不存在的 key。
-- 粘贴：平板区域内 Ctrl+V 粘贴纯图片即发送照片（纯文字粘贴照常进入输入框）。焦点在平板根节点时才会收到粘贴事件，点击面板空白处会把焦点移到根节点。
+- 粘贴：平板区域内 Ctrl+V 粘贴纯图片，先进入发送确认（`TabletPhotoConfirm`），用户点击「发送」才发出；取消、Esc 或点击遮罩均不发送。压缩后的 JPEG 即确认层展示与实际发送的同一份，确认前不占用照片冷却。纯文字粘贴照常进入输入框。确认层已打开时，再次粘贴会被拦截；查看器打开时不响应粘贴。图片按钮与粘贴走同一条确认流程。焦点在平板根节点时才会收到粘贴事件，点击面板空白处会把焦点移到根节点。
+- 查看：点击聊天中的照片（或确认层中的预览图）打开全屏查看器 `TabletPhotoViewer`。滚轮或双指缩放（以指针为锚）、双击在适应窗口与 2 倍之间切换、拖动平移、左右键或按钮切换聊天中的照片、Esc 或点击图片以外的空白处关闭。几何计算在 `tabletViewer.js`（纯函数，不依赖 DOM，可单元测试）。查看器只读，复制与另存沿用聊天中的同一对回调。待确认照片没有聊天条目，因此不显示复制与另存。
 - 复制与另存：照片下方「复制」「另存为」。复制需要安全上下文（localhost 或 HTTPS），局域网 HTTP 访问时只能另存为。
 
 ## 13. MCP 桥接
@@ -909,7 +917,7 @@ public int Add(int a, int b)
 
 ### 保留（写在 `<remarks>`、`<param>`、`<returns>` 中）
 
-- 游戏源码引用：`0.1.18c File.cs:行号`。未校验的标「（待核对）」。
+- 游戏源码引用：`0.1.21a File.cs:行号`。未校验的标「（待核对）」。
 - 约束与不变量：“必须”“禁止”“否则”“只在…时”。
 - 依据：为什么这么写，原版怎么做，踩过什么坑。
 - 跨文件的依赖与调用时机：谁会调用、在哪个线程、什么阶段。
