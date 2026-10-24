@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -26,9 +27,16 @@ namespace DT_Tools.WebConsole.Api
         public static void HandleState(HttpListenerContext ctx)
         {
             long since = ParseLong(ctx.Request.QueryString["since"]);
+            int tail = (int)ParseLong(ctx.Request.QueryString["tail"]);
             // 聊天上限是热配置：每次拉取都同步一次（SetMaxLines 只是赋值，HTTP 线程可安全调用）
             WebTabletStore.SetMaxLines(WebTabletFeature.MaxLines);
-            WebTabletSnapshot snap = WebTabletStore.Snapshot(since);
+            // 有未落盘改动时顺带保存（纯 IO，HTTP 线程执行；轮询间隔即保存节拍）
+            WebTabletHistory.SaveIfDirty();
+
+            // 首次加载只取最近 tail 条，更早的由 /api/tablet/history 往上翻
+            WebTabletSnapshot snap = tail > 0 && since <= 0
+                ? WebTabletStore.SnapshotTail(tail)
+                : WebTabletStore.Snapshot(since);
             if (snap.StateCode.Length == 0 && Engine.Enabled<WebTabletFeature>())
             {
                 // 功能刚启用时阶段可能早已进入，主线程补一次同步后重新取快照
@@ -52,6 +60,24 @@ namespace DT_Tools.WebConsole.Api
                 typeReason = WebTabletText.TypeBlockReason(snap.StateCode, snap.StateLabel),
                 lines = snap.Lines.Select(ToLineDto).ToList(),
                 clues = snap.Clues.Select(ToClueDto).ToList(),
+            }));
+        }
+
+        /// <summary>
+        /// GET /api/tablet/history?before=N&amp;limit=M — 取比 N 更早的聊天条目（界面往上翻）。
+        /// </summary>
+        /// <param name="ctx">HTTP 请求上下文。</param>
+        public static void HandleHistory(HttpListenerContext ctx)
+        {
+            long before = ParseLong(ctx.Request.QueryString["before"]);
+            int limit = (int)ParseLong(ctx.Request.QueryString["limit"]);
+            if (limit <= 0 || limit > 500)
+                limit = 200;
+
+            List<WebTabletLine> lines = WebTabletHistory.TakeOlder(before, limit);
+            HttpServer.WriteJson(ctx.Response, CommandResult.Success(new
+            {
+                lines = lines.Select(ToLineDto).ToList(),
             }));
         }
 
@@ -225,6 +251,7 @@ namespace DT_Tools.WebConsole.Api
             {
                 case "chat":
                     WebTabletStore.ClearChat();
+                    WebTabletHistory.ClearArchive();
                     message = "已清理聊天记录";
                     break;
                 case "clues":
@@ -233,6 +260,7 @@ namespace DT_Tools.WebConsole.Api
                     break;
                 case "all":
                     WebTabletStore.Clear();
+                    WebTabletHistory.ClearArchive();
                     message = "已清理全部";
                     break;
                 default:

@@ -14,8 +14,13 @@ import { t } from '../../i18n/index.js';
 const props = defineProps({
   lines: { type: Array, default: () => [] },
   numbering: { type: Map, default: () => new Map() },
+  /** 只影响显示：为 true 时聊天流里不渲染表情条目（数据仍保留，导出照常）。 */
+  hideEmotes: { type: Boolean, default: false },
 });
-const groups = computed(() => groupByRound(props.lines, props.numbering));
+const groups = computed(() => {
+  const list = props.hideEmotes ? props.lines.filter((l) => l.kind !== 'emoticon') : props.lines;
+  return groupByRound(list, props.numbering);
+});
 const emit = defineEmits(['copy-photo', 'save-photo', 'open-photo']);
 
 // 表情图见 tabletEmotes.js（TabletApp 的表情输入面板共用同一份）

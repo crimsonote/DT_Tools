@@ -95,6 +95,27 @@ async function sendEmote(id) {
 const CLUE_PREF_KEY = 'dt_tablet_clue_v1';
 const NARROW_WIDTH = 640;
 const cluePref = ref(readCluePref());
+
+/** 隐藏表情只影响聊天流显示，数据仍保留；偏好存本机。 */
+const HIDE_EMOTES_KEY = 'dt_tablet_hide_emotes_v1';
+const hideEmotes = ref(readHideEmotes());
+
+function readHideEmotes() {
+  try {
+    return localStorage.getItem(HIDE_EMOTES_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function toggleHideEmotes() {
+  hideEmotes.value = !hideEmotes.value;
+  try {
+    localStorage.setItem(HIDE_EMOTES_KEY, hideEmotes.value ? '1' : '0');
+  } catch {
+    // 隐私模式下记不住偏好也不影响本次切换
+  }
+}
 const narrow = ref(false);
 let resizeObserver = null;
 
@@ -170,12 +191,46 @@ async function scrollToBottom() {
   if (chatEl.value) chatEl.value.scrollTop = chatEl.value.scrollHeight;
 }
 
+const historyBusy = ref(false);
+const historyDone = ref(false);
+
+/** 滚到顶部时从归档里再取一批更早的条目，保持当前滚动位置。 */
+async function loadOlder() {
+  if (historyBusy.value || historyDone.value || !lines.value.length) return;
+  const before = lines.value[0].seq;
+  if (!before) {
+    historyDone.value = true;
+    return;
+  }
+  historyBusy.value = true;
+  try {
+    const j = await API.tabletHistory(before, 200);
+    const older = j?.data?.lines || [];
+    if (!older.length) {
+      historyDone.value = true;
+      return;
+    }
+    const el = chatEl.value;
+    const prevHeight = el ? el.scrollHeight : 0;
+    const prevTop = el ? el.scrollTop : 0;
+    lines.value = older.concat(lines.value);
+    await nextTick();
+    if (el) el.scrollTop = el.scrollHeight - prevHeight + prevTop;
+  } catch {
+    // 拉取失败就保持现状，下次滚动再试
+  } finally {
+    historyBusy.value = false;
+  }
+}
+
 function onChatScroll() {
-  if (chatEl.value) stickBottom = nearBottom(chatEl.value);
+  if (!chatEl.value) return;
+  stickBottom = nearBottom(chatEl.value);
+  if (chatEl.value.scrollTop < 40) loadOlder();
 }
 
 async function poll() {
-  const j = await API.tabletState(cursor.value);
+  const j = await API.tabletState(cursor.value, cursor.value === 0 ? 300 : 0);
   if (j.unauthorized) return;
   if (!j.ok) {
     error.value = j.error || '读取失败';
@@ -198,6 +253,7 @@ async function poll() {
     epoch.value = d.epoch;
     lines.value = [];
     cursor.value = 0;
+    historyDone.value = false;
     return poll();
   }
   epoch.value = d.epoch;
@@ -482,6 +538,12 @@ onUnmounted(() => {
           :title="clueVisible ? '收起线索栏，让聊天占满窗口' : '展开线索栏'"
           @click="toggleClue"
         >线索 {{ clueList.length }}</button>
+        <button
+          class="tb-btn"
+          :class="{ primary: hideEmotes }"
+          :title="hideEmotes ? '聊天流暂不显示表情（记录仍保留）' : '在聊天流中显示表情'"
+          @click="toggleHideEmotes"
+        >表情 {{ hideEmotes ? '隐藏' : '显示' }}</button>
         <div class="menu-wrap">
           <button class="tb-btn" @click="toggleMenu('chat')">导出聊天记录 ▾</button>
           <div v-if="menu === 'chat'" class="menu">
@@ -521,7 +583,7 @@ onUnmounted(() => {
     <div class="panes" :class="{ narrow, 'has-clue': clueVisible }">
       <section class="pane chat-pane">
         <div ref="chatEl" class="chat-scroll" @scroll="onChatScroll">
-          <TabletChat :lines="lines" :numbering="roundNo" @copy-photo="copyPhoto" @save-photo="savePhoto" @open-photo="openViewer" />
+          <TabletChat :lines="lines" :numbering="roundNo" :hide-emotes="hideEmotes" @copy-photo="copyPhoto" @save-photo="savePhoto" @open-photo="openViewer" />
           <div v-if="!lines.length" class="empty">暂无聊天记录</div>
         </div>
         <div class="input-bar">

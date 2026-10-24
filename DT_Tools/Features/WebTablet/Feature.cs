@@ -1,3 +1,4 @@
+using DT_Tools.Core;
 using DT_Tools.Core.Attributes;
 using DT_Tools.Game.WebTablet;
 
@@ -31,11 +32,34 @@ namespace DT_Tools.Features.WebTablet
         /// <summary>装载/热开启时应用聊天上限（启动读档不触发 OnEnabled，故两处都要）。</summary>
         private static void OnLoaded() => WebTabletStore.SetMaxLines(MaxLines);
 
-        private static void OnEnabled() => WebTabletStore.SetMaxLines(MaxLines);
+        /// <summary>
+        /// 启动时若功能已启用：恢复历史并应用聊天上限。
+        /// </summary>
+        /// <remarks>
+        /// AGENTS.md §8：启动读档不触发 OnEnabled，必须在 OnPatched 补做。
+        /// </remarks>
+        private static void OnPatched()
+        {
+            if (!Engine.Enabled<WebTabletFeature>())
+                return;
+
+            WebTabletStore.SetMaxLines(MaxLines);
+            WebTabletHistory.Load();
+        }
+
+        private static void OnEnabled()
+        {
+            WebTabletStore.SetMaxLines(MaxLines);
+            WebTabletHistory.Load();
+        }
 
         /// <summary>
-        /// 热关闭：清空已采集的内容与阶段记录（AGENTS.md §8 副作用清理）。
+        /// 热关闭：先落盘，再清空内存与阶段记录（AGENTS.md §8 副作用清理）。
         /// </summary>
-        private static void OnDisabled() => WebTabletStore.Reset();
+        private static void OnDisabled()
+        {
+            WebTabletHistory.Save();
+            WebTabletStore.Reset();
+        }
     }
 }
