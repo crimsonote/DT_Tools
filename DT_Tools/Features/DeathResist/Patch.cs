@@ -1,4 +1,4 @@
-using DT_Tools.Core;
+﻿using DT_Tools.Core;
 using HarmonyLib;
 using Protocol;
 using UnityEngine;
@@ -27,10 +27,7 @@ namespace DT_Tools.Features.DeathResist
         /// （Postfix 置回 IsAlive=true）后这段演出与「假活」冲突——画面仍黑场、鬼魂仍被隐藏，
         /// 启用时直接跳过。
         /// </summary>
-        [HarmonyPatch(typeof(KillFx), "PlayVictim")] // 0.1.20a KillFx.cs:160
-        internal static class PlayVictimPatch
-        {
-            private static bool Prefix()
+        internal static bool SkipPlayVictim()
             {
                 if (!Engine.Enabled<DeathResistFeature>())
                     return true;
@@ -40,7 +37,6 @@ namespace DT_Tools.Features.DeathResist
                     || Managers.Game.State == EGameState.TotalResult)
                     return true;
                 return false;
-            }
         }
 
         /// <summary>

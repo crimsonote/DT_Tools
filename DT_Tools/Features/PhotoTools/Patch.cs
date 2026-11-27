@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using DT_Tools.Core;
 using DT_Tools.Game;
@@ -9,6 +9,32 @@ using UnityEngine.UI;
 
 namespace DT_Tools.Features.PhotoTools
 {
+    /// <summary>
+    /// 时间轴兼容层：TimelineManager 是 0.1.20a 才有的类型，0.1.18c 下没有。
+    /// 反射读取，缺失时视为「不在丢失窗口」。
+    /// </summary>
+    internal static class TimelineCompat
+    {
+        private static readonly PropertyInfo ManagersTimelineProp =
+            AccessTools.Property(typeof(Managers), "Timeline");
+        private static readonly PropertyInfo IsLostProp =
+            AccessTools.Property(AccessTools.TypeByName("TimelineManager"), "IsLost");
+
+        internal static bool IsLost()
+        {
+            try
+            {
+                object timeline = ManagersTimelineProp?.GetValue(null);
+                if (timeline == null || IsLostProp == null)
+                    return false;
+                return (bool)IsLostProp.GetValue(timeline);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
     /// <summary>
     /// 拍照工具补丁集合（基于 0.1.18c PhotoManager）：
     /// 1. EncodeAdaptive Prefix：Filter 非 None 时在 JPEG 编码前对截图像素应用滤镜，
@@ -79,7 +105,7 @@ namespace DT_Tools.Features.PhotoTools
                     }
                     // 时间轴 lost 窗口（Managers.Timeline:102 / TimelineManager.cs:40）原版禁拍，
                     // 幽灵判定不覆盖该限制。
-                    if (Managers.Timeline != null && Managers.Timeline.IsLost)
+                    if (TimelineCompat.IsLost())
                     {
                         return;
                     }

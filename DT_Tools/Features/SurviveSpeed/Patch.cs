@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Reflection;
 using DT_Tools.Core;
@@ -56,6 +56,14 @@ namespace DT_Tools.Features.SurviveSpeed
         private static readonly FieldInfo MouseMoveActiveField =
             AccessTools.Field(typeof(MyPlayer), "_mouseMoveActive");
 
+        /// <summary>
+        /// UIManager.IsInteractAllCancelByMove（0.1.20a 新增；0.1.18c 没有该方法）。
+        /// 反射缓存，缺失时走旧锁速分支。
+        /// </summary>
+        private static readonly Type UiManagerType = AccessTools.TypeByName("UIManager");
+        private static readonly MethodInfo IsInteractAllCancelByMoveOf =
+            UiManagerType == null ? null : AccessTools.Method(UiManagerType, "IsInteractAllCancelByMove");
+
         private static bool Prefix(MyPlayer __instance)
         {
             if (!Engine.Enabled<SurviveSpeedFeature>())
@@ -102,7 +110,9 @@ namespace DT_Tools.Features.SurviveSpeed
                     // 移动取消（UIManager.IsInteractAllCancelByMove，UIManager.cs:889）时，
                     // 抬手后放行移动（FixedUpdateMove(1f)，Moving 时转 Idle），否则锁速。
                     // 整替必须复刻，否则新玩法被旧行为覆盖。
-                    if (Managers.UI != null && Managers.UI.IsInteractAllCancelByMove())
+                    if (Managers.UI != null
+                        && IsInteractAllCancelByMoveOf != null
+                        && (bool)IsInteractAllCancelByMoveOf.Invoke(Managers.UI, null))
                     {
                         if (WaitMoveReleaseField != null
                             && (bool)WaitMoveReleaseField.GetValue(__instance)

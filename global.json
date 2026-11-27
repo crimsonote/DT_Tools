@@ -1,6 +1,1 @@
-{
-  "sdk": {
-    "rollForward": "disable",
-    "version": "7.0.410"
-  }
-}
+{ "sdk": { "rollForward": "latestMajor" } }

@@ -26,6 +26,9 @@ namespace DT_Tools.Features.SpiritLink
         [Config("聊天共通：死者/旁观者的普通聊天按存活者消息广播（所有客户端可见）。")]
         public static bool RelayChat = true;
 
+        [Config("聊天改走系统消息：死者消息改写成「[昵称]角色:正文」并以 PlayerId=0 转发（客户端查不到该 id，按系统发言显示，绕过 KnownDeadIds 过滤）。关闭则只抹 IsDead 标记。")]
+        public static bool RelayChatAsSystem = true;
+
         [Config("画画共通：死者/旁观者的画改为广播给全房（存活者可见）。")]
         public static bool RelayDraw = true;
     }

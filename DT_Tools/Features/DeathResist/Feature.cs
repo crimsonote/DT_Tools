@@ -1,4 +1,6 @@
+﻿using DT_Tools.Core;
 using DT_Tools.Core.Attributes;
+using HarmonyLib;
 
 namespace DT_Tools.Features.DeathResist
 {
@@ -35,5 +37,50 @@ namespace DT_Tools.Features.DeathResist
 
         [Config("死后把 PublicInfo.State 从 Hide 拉回 Idle（部分交互检查 State）。")]
         public static bool RestoreIdleState = true;
+
+        /// <summary>动态挂载 KillFx 补丁用的 Harmony 实例。</summary>
+        internal static Harmony KillFxHarmony;
+
+        private static bool _killFxMounted;
+
+        /// <summary>
+        /// 装载后按开关补挂 KillFx 补丁（启动读档不触发 OnEnabled，AGENTS.md §8）。
+        /// </summary>
+        private static void OnPatched()
+        {
+            if (Engine.Enabled<DeathResistFeature>())
+                MountKillFx();
+        }
+
+        private static void OnEnabled() => MountKillFx();
+
+        private static void OnDisabled()
+        {
+            KillFxHarmony?.UnpatchSelf();
+            _killFxMounted = false;
+        }
+
+        /// <summary>
+        /// 动态挂 KillFx.PlayVictim 前缀：KillFx 是 0.1.20a 才有的类型，0.1.18c 下
+        /// 类型不存在，静默跳过（编译期不能再直接引用，否则运行期 TypeLoadException）。
+        /// </summary>
+        private static void MountKillFx()
+        {
+            if (_killFxMounted)
+                return;
+
+            var type = AccessTools.TypeByName("KillFx");
+            if (type == null)
+                return;
+
+            var method = AccessTools.Method(type, "PlayVictim");
+            if (method == null)
+                return;
+
+            KillFxHarmony ??= new Harmony("DT_Tools.DeathResist.KillFx");
+            KillFxHarmony.Patch(method, prefix: new HarmonyMethod(
+                AccessTools.Method(typeof(DeathResistPatches), "SkipPlayVictim")));
+            _killFxMounted = true;
+        }
     }
 }
