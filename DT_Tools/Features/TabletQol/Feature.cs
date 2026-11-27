@@ -35,6 +35,9 @@ namespace DT_Tools.Features.TabletQol
     /// 纯客户端（FeatureSide.Client）：只改自己屏幕上的 UI，不影响别人，也不需要房主装。
     /// ② 的判据统一由原版 <c>UI_ClueSubItem.CanSubmitProposition</c>（0.2.0 :125055）与调用点自己维护的
     /// <c>_clueSubmitEnabled</c>/<c>_focusClue</c> 决定，本模块不重复推断「现在能不能提交」。
+    /// ⚠️ 确认栏是模态：打开期间必须跳过平板原版的「点空白取消选中线索」（<c>UpdateClueDeselect</c>，:68596），
+    /// 否则按下「确认」的那一帧选中态被清空，重放的原版提交入口会静默返回、什么也不发（2026-11 实机 bug）。
+    /// 兜底：原版入口没真的发包时，按确认时克隆的命题直接调 <c>TrySubmitProposition</c> 补发一次。
     /// 两个列表在会议与调查里是同一个 UI_GameTablet 的同一块，因此滚动条挂 Init 与 Section setter 两个点。
     /// </remarks>
     [PatchFeature(

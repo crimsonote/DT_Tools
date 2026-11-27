@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using DT_Tools.Core;
 using HarmonyLib;
+using Protocol;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -43,6 +44,11 @@ namespace DT_Tools.Features.TabletQol
         public static bool Suppress;
 
         private static GameObject _root;
+
+        /// <summary>
+        /// 确认栏当前是否打开；平板据此在本栏打开期间跳过「点空白取消选中线索」。
+        /// </summary>
+        public static bool IsOpen => _root != null;
 
         /// <summary>
         /// 关闭并销毁确认栏。
@@ -112,7 +118,12 @@ namespace DT_Tools.Features.TabletQol
             Image dimImg = dim.GetComponent<Image>();
             dimImg.color = new Color(0f, 0f, 0f, Mathf.Clamp01(TabletQolFeature.DimAlpha));
             dimImg.raycastTarget = true;
-            UI_Base.BindEvent(dim, _ => Hide());
+            Button dimBtn = dim.AddComponent<Button>();      // 点遮罩 = 取消
+            dimBtn.targetGraphic = dimImg;
+            dimBtn.transition = Selectable.Transition.None;
+            dimBtn.navigation = new Navigation { mode = Navigation.Mode.None };
+            dimBtn.onClick.RemoveAllListeners();
+            dimBtn.onClick.AddListener(Hide);
 
             Vector2 cardSize = Vector2.zero;
             UI_ClueSubItem embedded = (clue != null && TabletQolFeature.ConfirmShowCard)
@@ -173,25 +184,45 @@ namespace DT_Tools.Features.TabletQol
         }
 
         /// <summary>
-        /// 重放被拦下的原版点击方法（Suppress 期间放行 Prefix，避免又弹一次确认栏）。
+        /// 重放被拦下的原版点击方法（Suppress 期间放行 Prefix，避免又弹一次确认栏）；
+        /// 原版入口若被状态判据静默吞掉，再按确认时的命题直接补发一次。
         /// </summary>
-        /// <param name="original">被拦下的原版方法。</param>
+        /// <remarks>
+        /// 兜底存在的理由：原版点击方法自己有 <c>_clueSubmitEnabled</c>/<c>_selectedClue</c>
+        /// （或 <c>_focusClue</c>）判据，只要其中一个在弹出确认栏之后被别处清掉，重放就会静默返回。
+        /// 判据「是否真的发出」用游戏自己的 <c>Managers.Game.IsSubmitProposition</c>
+        /// （0.2.0 :125064，TrySubmitProposition 成功后置位），置位了就不再补发，避免重复发包。
+        /// </remarks>
+        /// <param name="original">被拦下的原版方法；取不到时为 null。</param>
         /// <param name="target">方法所属实例。</param>
-        public static void Replay(MethodInfo original, object target)
+        /// <param name="info">确认时捕获的命题副本，用于兜底提交。</param>
+        public static void Replay(MethodInfo original, object target, PropositionInfo info)
         {
-            Suppress = true;
-            try
+            if (original != null && target != null)
             {
-                original.Invoke(target, null);
+                Suppress = true;
+                try
+                {
+                    original.Invoke(target, null);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error<TabletQolFeature>(ex, "确认后重放原版提交失败，改用直接提交");
+                }
+                finally
+                {
+                    Suppress = false;
+                }
             }
-            catch (Exception ex)
-            {
-                Log.Error<TabletQolFeature>(ex, "确认后重放原版提交失败");
-            }
-            finally
-            {
-                Suppress = false;
-            }
+
+            if (Managers.Game == null || Managers.Game.IsSubmitProposition || info == null)
+                return;
+
+            // 原版入口没有真的发包（通常是选中态被清空）⇒ 按确认时的命题直接提交
+            if (UI_ClueSubItem.TrySubmitProposition(info))      // 0.2.0 :125207
+                Log.Warn<TabletQolFeature>("原版提交入口未发送（选中态已被清空），已按确认时的命题补发");
+            else
+                Log.Warn<TabletQolFeature>("确认后仍无法提交：命题已失效或不在可提交阶段");
         }
 
         /// <summary>
@@ -325,7 +356,14 @@ namespace DT_Tools.Features.TabletQol
             t.color = new Color(0.106f, 0.145f, 0.192f, 1f);   // 深蓝字，和 #22303F 面板同调
             t.raycastTarget = false;
 
-            UI_Base.BindEvent(go, _ => onClick());
+            // 用 Button.onClick 绑定：新建对象本无监听，仍显式清一次，避免将来改成克隆按钮时
+            // 带进原版按钮的监听（AGENTS 铁律：克隆按钮先 RemoveAllListeners 再重绑）。
+            Button btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
+            btn.onClick.RemoveAllListeners();
+            btn.onClick.AddListener(() => onClick());
         }
     }
 }
