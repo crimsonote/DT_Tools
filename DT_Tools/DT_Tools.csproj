@@ -123,6 +123,11 @@
       <HintPath>$(GameManaged)\Unity.TextMeshPro.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- 设备线索预览滚动（CluePreviewScroll）：停掉原版 DOAnchorPos 补间用（游戏自身也依赖 DOTween） -->
+    <Reference Include="DOTween">
+      <HintPath>$(GameManaged)\DOTween.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="com.rlabrecque.steamworks.net">
       <HintPath>$(GameManaged)\com.rlabrecque.steamworks.net.dll</HintPath>
       <Private>false</Private>
