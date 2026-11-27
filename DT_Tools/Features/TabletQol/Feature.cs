@@ -19,6 +19,10 @@ namespace DT_Tools.Features.TabletQol
     ///      已拆开：发信机只剩公开频道（<c>Open(ChatDevice, bool readOnly)</c> :60928），
     ///      秘密通话走黑幕无线电 <c>UI_MastermindRadio</c>（另一套 UI，无此滚动列表）。
     ///      最多 100 行（MAX_ROWS :60867）。
+    ///    - 设备线索预览面板（<c>UI_DeviceCluePanel</c>，:103548）——扫描设备时右下角滑出的线索卡片列表，
+    ///      原版只有「以固定 140px/s 自动滑到底」（<c>Play</c> :103783 的 <c>DOAnchorPosY</c>，SCROLL_SPEED :103566），
+    ///      滑完既不能拖也不能滚轮回看；这里补 ScrollRect + 滚动条，并在用户一动鼠标时停掉那个补间。
+    ///      面板原版 <c>blocksRaycasts=false</c>（:103580），可见期间临时打开以接收滚轮/拖动，隐藏即恢复。
     ///    - 设置→举报页玩家列表（<c>UI_Setting_Report.Refresh</c> → GetObject(1) 的父级 ScrollRect）——
     ///      那根 ScrollRect 在 prefab 里是禁用状态，自带的 Scrollbar 透明却吃点击，
     ///      所以先打开 enabled，再用 <c>replaceExisting</c> 换成可见的条并藏掉原版那根。
@@ -41,7 +45,7 @@ namespace DT_Tools.Features.TabletQol
     /// 两个列表在会议与调查里是同一个 UI_GameTablet 的同一块，因此滚动条挂 Init 与 Section setter 两个点。
     /// </remarks>
     [PatchFeature(
-        "客户端体验优化：① 给平板照片/线索列表、发信机聊天栏（公开频道）、设置→举报页玩家列表挂可拖拽滚动条（贴边、可点轨道翻页；举报页的滚动区在游戏内本是禁用状态，挂条时会一并打开）；② 点「提交线索」先弹二次确认栏（平板内嵌一张原版线索卡片，庭审屏只显示标题；确认后才提交）。两项可分别开关（客户端，自己装生效）。",
+        "客户端体验优化：① 给平板照片/线索列表、发信机聊天栏（公开频道）、设置→举报页玩家列表、设备线索预览面板挂可拖拽滚动条（贴边；举报页的滚动区在游戏内本是禁用状态，挂条时会一并打开；线索预览面板同时支持滚轮/拖动回看）；② 点「提交线索」先弹二次确认栏（平板内嵌一张原版线索卡片，庭审屏只显示标题；确认后才提交）。两项可分别开关（客户端，自己装生效）。",
         defaultEnabled: false,
         side: FeatureSide.Client,
         Tags = FeatureTag.UiTablet | FeatureTag.UiPopup | FeatureTag.UiChat,
@@ -64,6 +68,9 @@ namespace DT_Tools.Features.TabletQol
         [Config("① 滚动条：给设置→举报页的玩家列表挂（原版这个滚动区在游戏内是禁用状态，人多时列表被裁掉、看不全；挂条时会一并打开它）。")]
         public static bool ScrollbarReport = true;
 
+        [Config("① 滚动条：给设备线索预览面板挂（扫描设备时右下角滑出的线索卡片列表）。原版只会以固定速度自动滑到底，挂上后可滚轮/拖动向上回看；一动鼠标即停掉自动滑动。")]
+        public static bool ScrollbarCluePreview = true;
+
         [Config("① 滚动条：宽度（像素）。", Min = 4, Max = 40)]
         public static int BarWidth = 10;
 
@@ -75,6 +82,9 @@ namespace DT_Tools.Features.TabletQol
 
         [Config("① 滚动条：轨道吃点击（true = 轨道拦截点击；false = 轨道不抢底下按钮的点击，只留手柄可拖）。Unity 原生 Scrollbar 不支持「点轨道翻页」，这里只是轨道是否拦射线。")]
         public static bool BarTrackClickPages = true;
+
+        [Config("① 滚动条：设备线索预览面板的滚轮速度（滚一格内容移动的像素）。", Min = 5, Max = 200)]
+        public static int CluePreviewWheelSpeed = 40;
 
         // ── ② 提交线索二次确认 ────────────────────────────────────────
         [Config("② 二次确认：点「提交线索」先弹确认栏（提交不可撤回）。")]
@@ -96,8 +106,12 @@ namespace DT_Tools.Features.TabletQol
         public static float ButtonAlpha = 0.85f;
 
         /// <summary>
-        /// 热关闭：确认栏是运行期自建对象，随功能关闭一并清理（AGENTS.md §8）。
+        /// 热关闭：确认栏与线索预览面板的滚动区都是运行期自建对象，随功能关闭一并清理（AGENTS.md §8）。
         /// </summary>
-        private static void OnDisabled() => TabletQolConfirm.Hide();
+        private static void OnDisabled()
+        {
+            TabletQolConfirm.Hide();
+            TabletQolCluePreview.DisableAll();
+        }
     }
 }

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using DG.Tweening;
 using DT_Tools.Core;
@@ -7,20 +6,25 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace DT_Tools.Features.CluePreviewScroll
+namespace DT_Tools.Features.TabletQol
 {
     /// <summary>
-    /// 设备线索预览面板的滚动区装配：把原版只有「自动滑到底」的卡片列表包成真正的 ScrollRect。
+    /// ① 滚动条：把设备线索预览面板从「只会自动滑到底」包成真正的滚动区。
     /// </summary>
     /// <remarks>
-    /// 面板结构由 <c>UI_DeviceCluePanel.Init</c>（0.2.0 Assembly-CSharp.decompiled.cs:103608）自建：
-    /// 根节点 → Header / Body（Image _box，原版 raycastTarget=false）→ Viewport（RectMask2D）→ Content
-    /// （卡片按 y=-i*CARD_STEP 从顶往下排）。私有字段 <c>_group</c>（:103580）、<c>_body</c>（:103586）、
-    /// <c>_content</c>（:103590）按名反射定位。
-    /// Content 原版高度恒为 0（卡片只用 anchoredPosition 定位），必须按卡片数补齐，
+    /// 面板是 <c>UI_DeviceCluePanel</c>（0.2.0 Assembly-CSharp.decompiled.cs:103548）：扫描设备时
+    /// 右下角滑出，逐张列出该设备的线索卡片，卡片按 112px 步进竖排
+    /// （CARD_STEP :103565 / CARD_HEIGHT :103564）。
+    /// 原版只有「自动滑到底」：<c>Play</c>（:103783）在内容超高时用
+    /// <c>_content.DOAnchorPosY(num, num/140f)</c> 以固定 140px/s（SCROLL_SPEED :103566）滑到最底，
+    /// 之后既没有 ScrollRect 也没有滚动条，滚轮/拖拽都无效，想回看上面的线索只能等它再切一次。
+    ///
+    /// 结构由 <c>Init</c>（:103608）自建：根 → Header / Body（Image _box，原版 raycastTarget=false）
+    /// → Viewport（RectMask2D）→ Content。私有字段 <c>_group</c>（:103580）、<c>_body</c>（:103586）、
+    /// <c>_content</c>（:103590）按名反射定位。Content 原版高度恒为 0，必须按卡片数补齐，
     /// 否则 ScrollRect 算出的可滚动范围是 0。
     /// </remarks>
-    internal static class CluePreviewScrollLogic
+    internal static class TabletQolCluePreview
     {
         private const string BarName = "DT_CluePreviewScrollbar";
 
@@ -56,7 +60,7 @@ namespace DT_Tools.Features.CluePreviewScroll
                 scroll.vertical = true;
                 scroll.movementType = ScrollRect.MovementType.Clamped;
                 scroll.inertia = false;
-                scroll.scrollSensitivity = Mathf.Clamp(CluePreviewScrollFeature.WheelSpeed, 5, 200);
+                scroll.scrollSensitivity = Mathf.Clamp(TabletQolFeature.CluePreviewWheelSpeed, 5, 200);
                 scroll.viewport = viewport;
                 scroll.content = content;
 
@@ -71,17 +75,25 @@ namespace DT_Tools.Features.CluePreviewScroll
                 scroll,
                 body.transform,          // 挂在 Body：不在 Viewport 的 RectMask2D 里，落在面板右侧留白处
                 BarName,
-                CluePreviewScrollFeature.Width,
-                CluePreviewScrollFeature.Inset,
-                CluePreviewScrollFeature.AlwaysVisible,
-                trackClick: false,
+                TabletQolFeature.BarWidth,
+                TabletQolFeature.BarOffset,
+                TabletQolFeature.BarAlwaysVisible,
+                TabletQolFeature.BarTrackClickPages,
                 replaceExisting: false);
 
             Canvas canvas = group.GetComponentInParent<Canvas>();
-            CluePreviewScrollHost host = panel.GetComponent<CluePreviewScrollHost>();
+            TabletQolCluePreviewHost host = panel.GetComponent<TabletQolCluePreviewHost>();
             if (host == null)
-                host = panel.gameObject.AddComponent<CluePreviewScrollHost>();
+                host = panel.gameObject.AddComponent<TabletQolCluePreviewHost>();
             host.Bind(group, (RectTransform)panel.transform, content, scroll, result.Attached ? result.Bar : null, canvas);
+
+            if (result.Attached)
+            {
+                Log.Info<TabletQolFeature>(
+                    $"设备线索预览面板已挂滚动条（右侧竖条，宽 {Mathf.Clamp(TabletQolFeature.BarWidth, 4, 40)}px，" +
+                    $"内缩 {Mathf.Clamp(TabletQolFeature.BarOffset, 0, 60)}px，" +
+                    $"{(TabletQolFeature.BarAlwaysVisible ? "常驻" : "内容超出时才出现")}）");
+            }
         }
 
         /// <summary>
@@ -109,23 +121,23 @@ namespace DT_Tools.Features.CluePreviewScroll
         /// </summary>
         public static void DisableAll()
         {
-            foreach (var host in UnityEngine.Object.FindObjectsByType<CluePreviewScrollHost>(UnityEngine.FindObjectsSortMode.None))
+            foreach (var host in UnityEngine.Object.FindObjectsByType<TabletQolCluePreviewHost>(UnityEngine.FindObjectsSortMode.None))
                 UnityEngine.Object.Destroy(host);
         }
     }
 
     /// <summary>
-    /// 面板的滚动宿主：面板可见时开启射线（滚轮/滚动条要能收到事件），
+    /// 线索预览面板的滚动宿主：面板可见时开启射线（滚轮/滚动条要能收到事件），
     /// 用户一动鼠标就停掉原版固定速度的自动滑动补间。
     /// </summary>
     /// <remarks>
     /// 为什么必须在用户交互时杀补间：原版 <c>Play</c>（0.2.0 :103783）用
     /// <c>_content.DOAnchorPosY(...)</c> 每帧写 anchoredPosition，会和 ScrollRect 的滚轮/拖动互相覆盖，
     /// 表现为「手动滚一下又被拽回底部」。
-    /// 关闭 <c>blocksRaycasts</c> 的代价：面板可见时鼠标不再穿透到后面的世界对象——面板本身就是 UI，
+    /// 打开 <c>blocksRaycasts</c> 的代价：面板可见时鼠标不再穿透到后面的世界对象——面板本身就是 UI，
     /// 隐藏后立刻恢复为不拦射线。
     /// </remarks>
-    internal sealed class CluePreviewScrollHost : MonoBehaviour
+    internal sealed class TabletQolCluePreviewHost : MonoBehaviour
     {
         private CanvasGroup _group;
 
