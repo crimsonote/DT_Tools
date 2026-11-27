@@ -1,4 +1,4 @@
-﻿using DT_Tools.Core;
+using DT_Tools.Core;
 using HarmonyLib;
 using UnityEngine.UI;
 
@@ -34,7 +34,7 @@ namespace DT_Tools.Features.TabletQol
 
             TabletQolScrollbar.Attach(
                 scroll,
-                __instance.IsSecretMode ? "发信机·秘密频道" : "发信机·公共频道",
+                "发信机",
                 "打开发信机");
         }
     }

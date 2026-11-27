@@ -678,6 +678,17 @@ namespace DT_Tools.Features.GhostInteract
         [HarmonyPatch(typeof(Server.Game.HostPacketHandler), "RelayDeviceChat")]
         internal static class RelayDeviceChatPatch
         {
+        /// <summary>0.2.0 的秘密频道广播：只发给黑/暗阵营（等价旧 <c>Replicator.Secrets</c>）。</summary>
+        private static void SendToSecretSide(Server.Game.GameRoom room, S_CHAT_MESSAGE packet)
+        {
+            if (room == null) return;
+            foreach (var p in room.Players)
+            {
+                if (p == null || p.IsDummy || !p.IsAlive) continue;
+                if (p.Color == EPlayerColor.Black || p.Color == EPlayerColor.Dark)
+                    p.Session?.Send(packet);
+            }
+        }
             private static bool Prefix(Server.Game.GameRoom room, Server.Game.Player sender, int deviceId, string text, bool isSecret)
             {
                 if (!Engine.Enabled<GhostInteractFeature>() || !GhostInteractFeature.AllowChatDevice)
@@ -692,9 +703,6 @@ namespace DT_Tools.Features.GhostInteract
                 var chatDevice = Server.Game.DeviceManager.Instance.GetDeviceById(deviceId) as Server.Game.ChatDevice;
                 if (chatDevice == null || !chatDevice.IsOccupiedBy(sender))
                     return false;
-                if (isSecret && !room.TryConsumeSecretChatCooldown(sender))
-                    return false;
-
                 var msg = new S_CHAT_MESSAGE
                 {
                     Type = isSecret ? EChatType.SecretChat : EChatType.DeviceChat,
@@ -705,9 +713,7 @@ namespace DT_Tools.Features.GhostInteract
                 };
                 if (isSecret)
                 {
-                    msg.Seq = room.NextSecretChatSeq();
-                    room.RecordSecretChat(msg);
-                    Server.Game.Replicator.Secrets(msg);
+                    SendToSecretSide(room, msg);
                 }
                 else
                 {
@@ -716,7 +722,7 @@ namespace DT_Tools.Features.GhostInteract
                         sender.Session.Send(msg);
                     room.RecordDeviceChat(msg);
                 }
-                chatDevice.RecordMessageClue(sender, isSecret);
+                chatDevice.RecordMessageClue(sender);   // 0.2.0 只收一个参数
                 return false;
             }
         }

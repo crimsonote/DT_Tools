@@ -37,16 +37,11 @@ namespace DT_Tools.Features.DoorLockServer
             if (!allowed)
                 return true;    // 原版路径：未放行颜色被原版条件拒绝（Dark 恒放行，不会到这里）
 
-            if (!player.CanSabotage || __instance.State == 2)
+            if (player.InteractLock || __instance.State == 2)
                 return false;   // 放行身份但处于冷却/已锁：与原版条件不满足时的静默行为一致
 
-            player.CanSabotage = false;
-            player.SabotageCooltimeEndTick = TimeManager.Instance.SurviveTime + DoorLockServerFeature.Interval;
-            TimeManager.Instance.PushSurvivalJob(DoorLockServerFeature.Interval, delegate
-            {
-                player.CanSabotage = true;
-            });
-            player.Session.Send(new S_COOLTIME_SABOTAGE
+            // 0.2.0 删了 CanSabotage/SabotageCooltimeEndTick；等价机制是 LockInteract（毫秒）。
+            player.LockInteract(DoorLockServerFeature.Interval * 1000);player.Session.Send(new S_COOLTIME_SABOTAGE
             {
                 Cooltime = DoorLockServerFeature.Interval
             });

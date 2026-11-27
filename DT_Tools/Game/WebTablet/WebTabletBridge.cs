@@ -360,9 +360,11 @@ namespace DT_Tools.Game.WebTablet
         private static string NowStamp()
             => DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
+        /// <summary>旧 <c>Define.IsMastermindClueId</c>（11037/11038）在 0.2.0 已删，这里按字面量保留。</summary>
+        private static bool IsMastermindClueId(int playerId) => playerId == 11037 || playerId == 11038;
         private static string WhoText(int playerId)
         {
-            if (Define.IsMastermindClueId(playerId)) return Managers.GetText("WhoMastermind");
+            if (IsMastermindClueId(playerId)) return Managers.GetText("WhoMastermind");
             if (playerId == BlackClueId) return Managers.GetText("WhoBlack");
             Player player = Managers.Player?.GetPlayerCache(playerId);
             return player != null ? player.DisplayName : Managers.GetText("WhoSomeone");
@@ -371,7 +373,7 @@ namespace DT_Tools.Game.WebTablet
         private static string WhoAvatar(int playerId)
         {
             if (playerId == 0) return "Someone";
-            if (Define.IsMastermindClueId(playerId)) return "Mastermind";
+            if (IsMastermindClueId(playerId)) return "Mastermind";
             if (playerId == BlackClueId) return "Black";
             return WebTabletAvatar.OfPlayer(Managers.Player?.GetPlayerCache(playerId));
         }

@@ -30,26 +30,4 @@ namespace DT_Tools.Features.WebTablet
         }
     }
 
-    /// <summary>
-    /// UI_GameTablet.AddPropositionMessage 后缀（public，可用 nameof）：0.1.18c UI_GameTablet.cs:2515。
-    /// 命题在聊天流中显示为命题气泡，由 UI_TrialEvent.CompleteProposition 调用（0.1.18c UI_TrialEvent.cs:1023）。
-    /// </summary>
-    [HarmonyPatch(typeof(UI_GameTablet), nameof(UI_GameTablet.AddPropositionMessage))]
-    internal static class WebTabletPropositionPatch
-    {
-        private static void Postfix(int playerId, string name, string sentence, PropositionInfo proposition)
-        {
-            if (!Engine.Enabled<WebTabletFeature>())
-                return;
-
-            try
-            {
-                WebTabletBridge.RecordProposition(playerId, name, sentence, proposition);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn<WebTabletFeature>(ex, "命题记录失败");
-            }
-        }
-    }
 }

@@ -1,3 +1,4 @@
+using Protocol;
 using DT_Tools.Core;
 using HarmonyLib;
 
@@ -30,12 +31,16 @@ namespace DT_Tools.Features.ChatHistory
     /// IsSecretChatReady 为公开属性
     /// （0.1.18c VoiceManager.cs，UI_ChatDevicePopup.cs:278 亦调用）。
     /// </remarks>
-    [HarmonyPatch(typeof(VoiceManager), nameof(VoiceManager.SendSecretChatMessage))]
+    /// <summary>
+    /// 打字机秘密频道记录点（0.2.0）：SendChatPacket(EChatType.SecretChat, …) 是统一出口，
+    /// 原版冷却/预算拒绝发生在它内部，这里按 type 过滤即只记真要发的密聊。
+    /// </summary>
+    [HarmonyPatch(typeof(VoiceManager), "SendChatPacket")]
     internal static class ChatHistoryRecordInterphoneSecretPatch
     {
-        private static void Prefix(VoiceManager __instance, out bool __state)
+        private static void Prefix(EChatType type, out bool __state)
         {
-            __state = Engine.Enabled<ChatHistoryFeature>() && __instance.IsSecretChatReady;
+            __state = Engine.Enabled<ChatHistoryFeature>() && type == EChatType.SecretChat;
         }
 
         private static void Postfix(string message, bool __state)
@@ -44,5 +49,4 @@ namespace DT_Tools.Features.ChatHistory
                 return;
             ChatHistoryStore.Record(ChatHistoryChannel.InterphoneSecret, message);
         }
-    }
-}
+    }}

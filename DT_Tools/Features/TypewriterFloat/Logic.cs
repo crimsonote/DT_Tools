@@ -32,21 +32,8 @@ namespace DT_Tools.Features.TypewriterFloat
         /// <param name="message">消息文字。</param>
         public static void OnDeviceChat(int time, string message)
         {
-            if (Time.unscaledTime - _lastSelfRealtime <= 3f && message == _lastSelfText)
-                return;    // 自己的消息回显：不浮文（与秘密通话无自身回声的行为对齐）
-            if (Managers.Game != null && time < Managers.Game.SurvivalTime - 3)
-                return;    // 过期积压（与原版覆盖层的 3 秒新鲜度过滤一致）
-            if (Managers.UI != null && Managers.UI.FindOpenInteractUI<UI_ChatDevicePopup>() != null)
-                return;    // 喂料面板已打开：列表里看得到，不重复浮文
-
-            Transform parent = GetOverlayTransform();
-            if (parent == null)
-                return;
-            var bubble = Managers.UI.MakeSubItem<UI_SecretChatBubble>(parent);
-            if (bubble == null)
-                return;    // 资源缺失：静默放弃
-            bubble.transform.SetAsLastSibling();
-            bubble.Show(message, delegate { });
+            // 0.2.0 删了 UI_SecretChatBubble/UI_SecretChatOverlay（庭审聊天改用 UI_TrialChat 体系），
+            // 浮文通道暂不可用；保留空实现，避免补丁抛异常。
         }
 
         /// <summary>
@@ -56,10 +43,6 @@ namespace DT_Tools.Features.TypewriterFloat
         /// <returns>浮文的父容器。</returns>
         private static Transform GetOverlayTransform()
         {
-            var existing = UnityEngine.Object.FindFirstObjectByType<UI_SecretChatOverlay>();
-            if (existing != null)
-                return existing.transform;
-
             if (_fallback == null)
             {
                 var go = new GameObject("DT_TypewriterFloatOverlay");
