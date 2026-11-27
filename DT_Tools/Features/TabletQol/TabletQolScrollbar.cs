@@ -1,116 +1,60 @@
-﻿using DT_Tools.Core;
+using DT_Tools.Core;
+using DT_Tools.Game;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace DT_Tools.Features.TabletQol
 {
     /// <summary>
-    /// ① 滚动条：运行时给 ScrollRect 补上可拖拽的滚动条。
-    /// 游戏从不用 UnityEngine.UI.Scrollbar（0.1.18c 全文 0 处，已核对），没有现成 prefab，自己拼：轨道（背景 Image）+ 手柄（子 Image）+ Scrollbar，交给 ScrollRect 驱动。
-    /// 默认贴边（BarOffset=0）。BarTrackClickPages 打开时轨道可点（点空白翻一页）；关闭时轨道 raycastTarget=false，不抢底下按钮的点击，只留手柄可拖。
-    /// 轴以 ScrollRect 当前真实轴为准；两个轴都没开时按竖排处理（平板列表都是竖排，verticalNormalizedPosition / UI_SmoothScroll.ScrollToVertical，UI_SmoothScroll.cs:35），不跳过。都没开通常只是内容还短或还没刷新，跳过会永远挂不上（同一 ClueSrollRect 会议阶段有条、调查阶段没条）。
-    /// replaceExisting：目标上已有滚动条时怎么办。默认不动原版自带的；传 true = 摘掉原版那根、挂上我们的，并把原版那根 SetActive(false)（举报页那根轨道/手柄两张 Image 的 alpha 都是 0，看不见却 raycastTarget=1，继续 active 会吃掉右侧一竖条的点击）。自己挂过的那根按名字认出来，重复调用仍是空操作。
+    /// ① 滚动条：运行时给平板/发信机列表的 ScrollRect 补上可拖拽滚动条。
     /// </summary>
+    /// <remarks>
+    /// 装配细节（轨道/手柄/方向/可见性）统一在 <see cref="ScrollbarFactory"/>，本类只负责把
+    /// 配置读成参数、按功能区分条名与日志。
+    /// 默认贴边（BarOffset=0）；BarTrackClickPages 打开时轨道吃点击（关闭则轨道不抢底下按钮的点击，
+    /// 只留手柄可拖）。replaceExisting：举报页那根原版 Scrollbar 轨道/手柄两张 Image 的 alpha
+    /// 都是 0，看不见却 raycastTarget=1，继续 active 会吃掉右侧一竖条的点击 ⇒ 换上我们的并隐藏它。
+    /// 自己挂过的那根按条名认出来，重复调用仍是空操作。
+    /// </remarks>
     internal static class TabletQolScrollbar
     {
         private const string BarName = "DT_TabletScrollbar";
 
-        private const float TrackAlpha = 0.10f;
-        private const float HandleAlpha = 0.45f;
-
+        /// <summary>
+        /// 给指定 ScrollRect 挂滚动条，并记录结果。
+        /// </summary>
+        /// <param name="scroll">目标滚动区。</param>
+        /// <param name="label">列表名（日志用）。</param>
+        /// <param name="reason">触发原因（日志用）。</param>
+        /// <param name="replaceExisting">是否换掉原版自带的滚动条。</param>
+        /// <returns>本次是否新挂上。</returns>
         public static bool Attach(ScrollRect scroll, string label, string reason, bool replaceExisting = false)
         {
             if (scroll == null)
                 return false;
 
-            Scrollbar current = scroll.verticalScrollbar ?? scroll.horizontalScrollbar;
-            Scrollbar stale = null;
-            if (current != null)
-            {
-                if (current.name == BarName)
-                    return false;                    // 本功能自己挂过了（被销毁时 Unity 的 null 语义会让这里重新挂）
-                if (!replaceExisting)
-                    return false;                    // 原版自带的滚动条：不动
-                stale = current;                      // replaceExisting：先摘掉，挂完再隐藏
-                scroll.verticalScrollbar = null;
-                scroll.horizontalScrollbar = null;
-            }
+            var result = ScrollbarFactory.Attach(
+                scroll,
+                null,                                   // 挂在可视区内侧（与旧行为一致）
+                BarName,
+                TabletQolFeature.BarWidth,
+                TabletQolFeature.BarOffset,
+                TabletQolFeature.BarAlwaysVisible,
+                TabletQolFeature.BarTrackClickPages,
+                replaceExisting);
 
-            bool axisForced = !scroll.vertical && !scroll.horizontal;
-            bool vertical = scroll.vertical || axisForced;
-
-            int width = Mathf.Clamp(TabletQolFeature.BarWidth, 4, 40);
-            int inset = Mathf.Clamp(TabletQolFeature.BarOffset, 0, 60);
-            Transform parent = scroll.viewport != null ? scroll.viewport : scroll.transform;
-
-            GameObject go = new GameObject(BarName, typeof(RectTransform), typeof(Image), typeof(Scrollbar));
-            RectTransform rt = (RectTransform)go.transform;
-            rt.SetParent(parent, false);
-            rt.localScale = Vector3.one;
-            if (vertical)
-            {
-                rt.anchorMin = new Vector2(1f, 0f);
-                rt.anchorMax = new Vector2(1f, 1f);
-                rt.pivot = new Vector2(1f, 0.5f);
-                rt.sizeDelta = new Vector2(width, 0f);
-                rt.anchoredPosition = new Vector2(-inset, 0f);
-            }
-            else
-            {
-                rt.anchorMin = new Vector2(0f, 0f);
-                rt.anchorMax = new Vector2(1f, 0f);
-                rt.pivot = new Vector2(0.5f, 0f);
-                rt.sizeDelta = new Vector2(0f, width);
-                rt.anchoredPosition = new Vector2(0f, inset);
-            }
-
-            Image track = go.GetComponent<Image>();
-            track.color = new Color(1f, 1f, 1f, TrackAlpha);
-            // 可点轨道 ⇒ 点空白翻一页（更省事）；不可点 ⇒ 不抢点击、不误触跳页
-            track.raycastTarget = TabletQolFeature.BarTrackClickPages;
-
-            GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
-            RectTransform hrt = (RectTransform)handle.transform;
-            hrt.SetParent(rt, false);
-            hrt.localScale = Vector3.one;
-            hrt.anchorMin = Vector2.zero;
-            hrt.anchorMax = Vector2.one;
-            hrt.offsetMin = new Vector2(1f, 1f);
-            hrt.offsetMax = new Vector2(-1f, -1f);
-            Image hi = handle.GetComponent<Image>();
-            hi.color = new Color(1f, 1f, 1f, HandleAlpha);
-            hi.raycastTarget = true;                 // 手柄始终可拖
-
-            Scrollbar bar = go.GetComponent<Scrollbar>();
-            bar.handleRect = hrt;
-            bar.targetGraphic = hi;
-            bar.direction = vertical ? Scrollbar.Direction.BottomToTop : Scrollbar.Direction.LeftToRight;
-            bar.navigation = new Navigation { mode = Navigation.Mode.None };
-
-            ScrollRect.ScrollbarVisibility visibility = TabletQolFeature.BarAlwaysVisible
-                ? ScrollRect.ScrollbarVisibility.Permanent
-                : ScrollRect.ScrollbarVisibility.AutoHide;
-            if (vertical)
-            {
-                scroll.verticalScrollbar = bar;
-                scroll.verticalScrollbarVisibility = visibility;
-                scroll.verticalScrollbarSpacing = 2f;
-            }
-            else
-            {
-                scroll.horizontalScrollbar = bar;
-                scroll.horizontalScrollbarVisibility = visibility;
-                scroll.horizontalScrollbarSpacing = 2f;
-            }
+            if (result.AlreadyOurs || !result.Attached)
+                return false;
 
             Log.Info<TabletQolFeature>(
-                $"平板列表已挂滚动条：{label}（{reason}；{(vertical ? "右侧竖条" : "底部横条")}，宽 {width}px，内缩 {inset}px，" +
+                $"平板列表已挂滚动条：{label}（{reason}；{(result.Vertical ? "右侧竖条" : "底部横条")}，" +
+                $"宽 {Mathf.Clamp(TabletQolFeature.BarWidth, 4, 40)}px，内缩 {Mathf.Clamp(TabletQolFeature.BarOffset, 0, 60)}px，" +
                 $"{(TabletQolFeature.BarAlwaysVisible ? "常驻" : "内容超出时才出现")}，" +
-                $"{(TabletQolFeature.BarTrackClickPages ? "轨道可点翻页" : "轨道不吃点击")}；" +
-                $"当时轴=竖{scroll.vertical}/横{scroll.horizontal}{(axisForced ? "（都没开，按竖排处理）" : "")}" +
-                $"{(stale == null ? "" : $"；原版自带那根（{stale.name}）已换成本条并隐藏")}）");
-            if (stale != null)
-                stale.gameObject.SetActive(false);   // 看不见却吃点击的那根，别再挡着
+                $"{(TabletQolFeature.BarTrackClickPages ? "轨道吃点击" : "轨道不吃点击")}；" +
+                $"当时轴=竖{scroll.vertical}/横{scroll.horizontal}{(result.AxisForced ? "（都没开，按竖排处理）" : "")}" +
+                $"{(result.Replaced == null ? "" : $"；原版自带那根（{result.Replaced.name}）已换成本条并隐藏")}）");
+            if (result.Replaced != null)
+                result.Replaced.gameObject.SetActive(false);   // 看不见却吃点击的那根，别再挡着
 
             return true;
         }

@@ -70,7 +70,7 @@ namespace DT_Tools.Features.TabletQol
         [Config("① 滚动条：常驻显示。关闭 = 只在列表内容超出可视范围时出现。")]
         public static bool BarAlwaysVisible = true;
 
-        [Config("① 滚动条：点轨道空白处翻一页（更省事）。关闭 = 只能拖手柄，且轨道不抢点击。")]
+        [Config("① 滚动条：轨道吃点击（true = 轨道拦截点击；false = 轨道不抢底下按钮的点击，只留手柄可拖）。Unity 原生 Scrollbar 不支持「点轨道翻页」，这里只是轨道是否拦射线。")]
         public static bool BarTrackClickPages = true;
 
         // ── ② 提交线索二次确认 ────────────────────────────────────────
