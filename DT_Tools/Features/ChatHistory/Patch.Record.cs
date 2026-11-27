@@ -5,11 +5,11 @@ using HarmonyLib;
 namespace DT_Tools.Features.ChatHistory
 {
     /// <summary>
-    /// 打字机公开频道记录点：SendDeviceChatMessage 无本地拒绝分支（0.1.18c VoiceManager.cs:1286
-    /// 直接 SendChatPacket），Postfix 即实际发出。
+    /// 发信机公开频道记录点：SendDeviceChatMessage 无本地拒绝分支
+    /// （0.2.0 VoiceManager.cs:56174 直接 SendChatPacket(EChatType.DeviceChat, …)），Postfix 即实际发出。
     /// </summary>
     /// <remarks>
-    /// 打字机历史独立成池，不与全局聊天混用。
+    /// 发信机历史独立成池，不与全局聊天混用。
     /// </remarks>
     [HarmonyPatch(typeof(VoiceManager), nameof(VoiceManager.SendDeviceChatMessage))]
     internal static class ChatHistoryRecordInterphoneOpenPatch
@@ -23,20 +23,15 @@ namespace DT_Tools.Features.ChatHistory
     }
 
     /// <summary>
-    /// 打字机秘密频道记录点：SendSecretChatMessage 冷却未就绪时静默拒绝不发包
-    /// （0.1.18c VoiceManager.cs:1293-1297），故 Prefix 存 IsSecretChatReady 快照、
-    /// Postfix 仅在就绪时记录，避免把被拒消息写进历史。
+    /// 秘密频道记录点：SendChatPacket(EChatType.SecretChat, …) 是统一出口
+    /// （0.2.0 VoiceManager.cs:56179，SendRadioMessage 自 :56226 进入），按 type 过滤即只记真要发的密聊。
     /// </summary>
     /// <remarks>
-    /// IsSecretChatReady 为公开属性
-    /// （0.1.18c VoiceManager.cs，UI_ChatDevicePopup.cs:278 亦调用）。
+    /// 0.2.0 删除了 SendSecretChatMessage 与 IsSecretChatReady，秘密通话也改走 SendChatPacket；
+    /// 空消息在原方法内被丢弃，而 <see cref="ChatHistoryStore.Record"/> 本身忽略空串，故无副作用。
     /// </remarks>
-    /// <summary>
-    /// 打字机秘密频道记录点（0.2.0）：SendChatPacket(EChatType.SecretChat, …) 是统一出口，
-    /// 原版冷却/预算拒绝发生在它内部，这里按 type 过滤即只记真要发的密聊。
-    /// </summary>
     [HarmonyPatch(typeof(VoiceManager), "SendChatPacket")]
-    internal static class ChatHistoryRecordInterphoneSecretPatch
+    internal static class ChatHistoryRecordRadioPatch
     {
         private static void Prefix(EChatType type, out bool __state)
         {
@@ -49,4 +44,5 @@ namespace DT_Tools.Features.ChatHistory
                 return;
             ChatHistoryStore.Record(ChatHistoryChannel.InterphoneSecret, message);
         }
-    }}
+    }
+}

@@ -7,9 +7,9 @@ namespace DT_Tools.Features.ChatLimit
     /// 输入框上限抬升与全场景扫描。
     /// </summary>
     /// <remarks>
-    /// 原版各聊天输入框硬编码 characterLimit = 100
-    /// （0.1.18c UI_GameTablet.cs、UI_DirectChat.cs:88、UI_ChatDevicePopup.cs:95）。
-    /// 房主侧发言过滤（原 GameRoom.SanitizeChat）已拆分至 System/ChatSanitize。
+    /// 0.2.0 的三个聊天输入框都硬编码 characterLimit = 100：UI_TrialChat（0.2.0 :97984）、
+    /// UI_ChatDevicePopup（:60915）、UI_MastermindRadio（:112627）。平板聊天页在该版本已删除。
+    /// 房主侧发言过滤（原 GameRoom.SanitizeChat）已拆分至 Features/ChatSanitize。
     /// </remarks>
     internal static class ChatLimitLogic
     {
