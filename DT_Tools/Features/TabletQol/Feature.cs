@@ -16,7 +16,7 @@ namespace DT_Tools.Features.TabletQol
     ///      共用同一块 UI，两个阶段默认都开「线索」页 ⇒ 挂两个点（Init :66702 与 Section setter）
     ///      才能两阶段都生效。
     ///    - 发信机聊天栏（<c>UI_ChatDevicePopup._scroll</c> :60888）——公共频道与秘密频道在 0.2.0
-    ///      已拆开：发信机只剩公开频道（<c>Open(ChatDevice, bool readOnly)</c> :60925），
+    ///      已拆开：发信机只剩公开频道（<c>Open(ChatDevice, bool readOnly)</c> :60928），
     ///      秘密通话走黑幕无线电 <c>UI_MastermindRadio</c>（另一套 UI，无此滚动列表）。
     ///      最多 100 行（MAX_ROWS :60867）。
     ///    - 设置→举报页玩家列表（<c>UI_Setting_Report.Refresh</c> → GetObject(1) 的父级 ScrollRect）——

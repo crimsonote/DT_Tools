@@ -10,9 +10,9 @@ namespace DT_Tools.Features.ChatHistory
     /// <remarks>
     /// 0.2.0 删除了 UI_DirectChat（大厅/对局共用的直聊条），直聊 UI 合并进
     /// <c>UI_TrialChat</c>（0.2.0 UI_TrialChat.cs:97624）：由 UI_GameScene（:104871）与
-    /// UI_TrialEvent（:99177）各自取到并调用 <c>Setup</c>（:97842 → Init :97805）。
+    /// UI_TrialEvent（:99177）各自取到并调用 <c>Setup</c>（:97836 → Init :97806）。
     /// 输入框是私有字段 <c>_input</c>（:97686），由 BuildInput 里的
-    /// <c>GetInputField(0)</c>（InputFields.DirectChatField，:97926）取到，发送走
+    /// <c>GetInputField(0)</c>（InputFields.DirectChatField，:97968）取到，发送走
     /// <c>Managers.Voice.SendChatMessage</c>（:98156，EChatType.NormalChat）。
     /// 按 AGENTS.md §10 反射定位私有字段。
     /// </remarks>
@@ -35,7 +35,7 @@ namespace DT_Tools.Features.ChatHistory
     /// 挂载点二：发信机（对讲机）公开频道输入框，UI_ChatDevicePopup.Init。
     /// </summary>
     /// <remarks>
-    /// 0.2.0 的发信机只剩公开频道：<c>Open(ChatDevice, bool readOnly)</c>（:60925）不再有
+    /// 0.2.0 的发信机只剩公开频道：<c>Open(ChatDevice, bool readOnly)</c>（:60928）不再有
     /// isSecret 参数，<c>C_INTERACT_CHATDEVICE</c> 也不再带 IsSecret，秘密频道已独立成
     /// <c>UI_MastermindRadio</c>（另见挂载点三）。故此处频道恒为公开，不再随打开模式切换。
     /// 输入框 <c>_input</c> 为私有字段（:60878），Init 中写死 characterLimit=100（:60915）。

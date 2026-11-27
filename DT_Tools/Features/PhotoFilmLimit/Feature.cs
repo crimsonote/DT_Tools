@@ -21,7 +21,7 @@ namespace DT_Tools.Features.PhotoFilmLimit
     ///
     /// 仍未放开的是**提交**张数：房主侧校验
     /// <c>Handle_C_CHAT_PHOTO</c>（:227587）要求
-    /// <c>SubmittedPhotoCount &lt; room.PhotoLimit</c>（:227639），
+    /// <c>SubmittedPhotoCount &lt; room.PhotoLimit</c>（:227640），
     /// 超出预设的照片拍得到、相册里也看得到，但提交会被服务端静默丢弃。
     /// 这是客户端功能，不改服务端校验。
     /// </remarks>

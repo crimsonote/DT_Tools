@@ -120,7 +120,7 @@ namespace DT_Tools.Features.ChatHistory
         {
             foreach (var trialChat in UnityEngine.Object.FindObjectsByType<UI_TrialChat>(UnityEngine.FindObjectsSortMode.None))
             {
-                // _input 为私有字段（0.2.0 UI_TrialChat.cs:97686），BuildInput 里由 GetInputField(0) 取到（:97926）
+                // _input 为私有字段（0.2.0 UI_TrialChat.cs:97686），BuildInput 里由 GetInputField(0) 取到（:97968）
                 var input = Traverse.Create(trialChat).Field<TMP_InputField>("_input").Value;
                 Ensure(input, ChatHistorySource.ChatBar, ChatHistoryChannel.GlobalChat);
             }
