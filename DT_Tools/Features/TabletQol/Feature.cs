@@ -19,7 +19,8 @@ namespace DT_Tools.Features.TabletQol
     ///      已拆开：发信机只剩公开频道（<c>Open(ChatDevice, bool readOnly)</c> :60928），
     ///      秘密通话走黑幕无线电 <c>UI_MastermindRadio</c>（另一套 UI，无此滚动列表）。
     ///      最多 100 行（MAX_ROWS :60867）。
-    ///    - 设备线索预览面板（<c>UI_DeviceCluePanel</c>，:103548）——扫描设备时右下角滑出的线索卡片列表，
+    ///    - 设备线索预览面板（<c>UI_DeviceCluePanel</c>，:103548；常驻显示用独立键 <c>CluePreviewAlwaysVisible</c>，
+    ///      默认自动隐藏——该面板通常只有一两条线索）——扫描设备时右下角滑出的线索卡片列表，
     ///      原版只有「以固定 140px/s 自动滑到底」（<c>Play</c> :103783 的 <c>DOAnchorPosY</c>，SCROLL_SPEED :103566），
     ///      滑完既不能拖也不能滚轮回看；这里补 ScrollRect + 滚动条，并在用户一动鼠标时停掉那个补间。
     ///      面板原版 <c>blocksRaycasts=false</c>（:103580），可见期间临时打开以接收滚轮/拖动，隐藏即恢复。
@@ -77,11 +78,14 @@ namespace DT_Tools.Features.TabletQol
         [Config("① 滚动条：与列表边缘的距离（像素，0 = 贴边）。", Min = 0, Max = 60)]
         public static int BarOffset = 0;
 
-        [Config("① 滚动条：常驻显示。关闭 = 只在列表内容超出可视范围时出现。")]
+        [Config("① 滚动条：常驻显示（平板、发信机、举报页共用；设备线索预览面板用下面独立的「预览面板常驻」键）。关闭 = 只在列表内容超出可视范围时出现。")]
         public static bool BarAlwaysVisible = true;
 
         [Config("① 滚动条：轨道吃点击（true = 轨道拦截点击；false = 轨道不抢底下按钮的点击，只留手柄可拖）。Unity 原生 Scrollbar 不支持「点轨道翻页」，这里只是轨道是否拦射线。")]
         public static bool BarTrackClickPages = true;
+
+        [Config("① 滚动条：设备线索预览面板的条常驻显示。关闭 = 卡片超出可视范围时才出现（该面板通常只有一两条线索，不需要条时更干净；平板/发信机/举报页仍跟随上面的「常驻显示」）。")]
+        public static bool CluePreviewAlwaysVisible = false;
 
         [Config("① 滚动条：设备线索预览面板的滚轮速度（滚一格内容移动的像素）。", Min = 5, Max = 200)]
         public static int CluePreviewWheelSpeed = 40;

@@ -80,6 +80,11 @@ namespace DT_Tools.Game
                 if (current.name == barName)
                 {
                     result.AlreadyOurs = true;      // 本功能挂过了（被销毁时 Unity 的 null 语义会让这里重新挂）
+                    result.Bar = current;
+                    result.Vertical = scroll.vertical || (!scroll.vertical && !scroll.horizontal);
+                    // 已挂过也重写可见性：常驻/自动隐藏是热改配置，重新调一次 Attach 就能生效，
+                    // 不必等场景重载或条被销毁后重挂。
+                    ApplyVisibility(scroll, result.Vertical, alwaysVisible);
                     return result;
                 }
                 if (!replaceExisting)
@@ -139,25 +144,39 @@ namespace DT_Tools.Game
             bar.direction = vertical ? Scrollbar.Direction.BottomToTop : Scrollbar.Direction.LeftToRight;
             bar.navigation = new Navigation { mode = Navigation.Mode.None };
 
-            ScrollRect.ScrollbarVisibility visibility = alwaysVisible
-                ? ScrollRect.ScrollbarVisibility.Permanent
-                : ScrollRect.ScrollbarVisibility.AutoHide;
             if (vertical)
             {
                 scroll.verticalScrollbar = bar;
-                scroll.verticalScrollbarVisibility = visibility;
                 scroll.verticalScrollbarSpacing = 2f;
             }
             else
             {
                 scroll.horizontalScrollbar = bar;
-                scroll.horizontalScrollbarVisibility = visibility;
                 scroll.horizontalScrollbarSpacing = 2f;
             }
+            ApplyVisibility(scroll, vertical, alwaysVisible);
 
             result.Attached = true;
             result.Bar = bar;
             return result;
+        }
+
+        /// <summary>
+        /// 把「常驻 / 内容超出才出现」写到 ScrollRect 上；重复调用安全，用于热改配置生效。
+        /// </summary>
+        /// <param name="scroll">目标滚动区。</param>
+        /// <param name="vertical">true = 竖条，false = 横条。</param>
+        /// <param name="alwaysVisible">true = Permanent；false = AutoHide（uGUI 每帧在
+        /// <c>ScrollRect.LateUpdate</c> 里按是否可滚动切换条的 active）。</param>
+        private static void ApplyVisibility(ScrollRect scroll, bool vertical, bool alwaysVisible)
+        {
+            ScrollRect.ScrollbarVisibility visibility = alwaysVisible
+                ? ScrollRect.ScrollbarVisibility.Permanent
+                : ScrollRect.ScrollbarVisibility.AutoHide;
+            if (vertical)
+                scroll.verticalScrollbarVisibility = visibility;
+            else
+                scroll.horizontalScrollbarVisibility = visibility;
         }
 
         private const float TrackAlpha = 0.10f;

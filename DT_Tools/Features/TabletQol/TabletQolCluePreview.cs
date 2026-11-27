@@ -77,7 +77,7 @@ namespace DT_Tools.Features.TabletQol
                 BarName,
                 TabletQolFeature.BarWidth,
                 TabletQolFeature.BarOffset,
-                TabletQolFeature.BarAlwaysVisible,
+                TabletQolFeature.CluePreviewAlwaysVisible,     // 面板通常只有一两条线索：默认自动隐藏，不跟段内共用键
                 TabletQolFeature.BarTrackClickPages,
                 replaceExisting: false);
 
@@ -92,7 +92,7 @@ namespace DT_Tools.Features.TabletQol
                 Log.Info<TabletQolFeature>(
                     $"设备线索预览面板已挂滚动条（右侧竖条，宽 {Mathf.Clamp(TabletQolFeature.BarWidth, 4, 40)}px，" +
                     $"内缩 {Mathf.Clamp(TabletQolFeature.BarOffset, 0, 60)}px，" +
-                    $"{(TabletQolFeature.BarAlwaysVisible ? "常驻" : "内容超出时才出现")}）");
+                    $"{(TabletQolFeature.CluePreviewAlwaysVisible ? "常驻" : "内容超出时才出现")}）");
             }
         }
 
@@ -180,6 +180,13 @@ namespace DT_Tools.Features.TabletQol
                 _group.blocksRaycasts = visible;
             if (!visible || _content == null || _panelRect == null)
                 return;
+
+            // 常驻/自动隐藏是热改配置：面板可见期间每帧对齐一次（Setter 内部判等，值没变时零开销），
+            // 这样在 WebUI 改完立刻看得到，不用等下一次 Play 重建卡片。
+            if (_scroll != null)
+                _scroll.verticalScrollbarVisibility = TabletQolFeature.CluePreviewAlwaysVisible
+                    ? ScrollRect.ScrollbarVisibility.Permanent
+                    : ScrollRect.ScrollbarVisibility.AutoHide;
 
             // 只有鼠标落在面板上才算「用户要自己滚」，否则会误杀别的界面里的补间
             if (Input.mouseScrollDelta.y == 0f && !Input.GetMouseButtonDown(0))
