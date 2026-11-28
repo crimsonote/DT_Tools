@@ -101,7 +101,7 @@ namespace DT_Tools.Game
             float pad = Mathf.Clamp(inset, 0f, 60f);
             Transform host = parent != null ? parent : (scroll.viewport != null ? scroll.viewport : scroll.transform);
 
-            GameObject go = new GameObject(barName, typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            GameObject go = new GameObject(barName, typeof(RectTransform));
             RectTransform rt = (RectTransform)go.transform;
             rt.SetParent(host, false);
             rt.localScale = Vector3.one;
@@ -122,27 +122,7 @@ namespace DT_Tools.Game
                 rt.anchoredPosition = new Vector2(0f, pad);
             }
 
-            Image track = go.GetComponent<Image>();
-            track.color = new Color(1f, 1f, 1f, TrackAlpha);
-            track.raycastTarget = trackClick;
-
-            GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
-            RectTransform hrt = (RectTransform)handle.transform;
-            hrt.SetParent(rt, false);
-            hrt.localScale = Vector3.one;
-            hrt.anchorMin = Vector2.zero;
-            hrt.anchorMax = Vector2.one;
-            hrt.offsetMin = new Vector2(1f, 1f);
-            hrt.offsetMax = new Vector2(-1f, -1f);
-            Image hi = handle.GetComponent<Image>();
-            hi.color = new Color(1f, 1f, 1f, HandleAlpha);
-            hi.raycastTarget = true;                 // 手柄始终可拖
-
-            Scrollbar bar = go.GetComponent<Scrollbar>();
-            bar.handleRect = hrt;
-            bar.targetGraphic = hi;
-            bar.direction = vertical ? Scrollbar.Direction.BottomToTop : Scrollbar.Direction.LeftToRight;
-            bar.navigation = new Navigation { mode = Navigation.Mode.None };
+            Scrollbar bar = SetupBarOn(go, vertical, trackClick);
 
             if (vertical)
             {
@@ -159,6 +139,40 @@ namespace DT_Tools.Game
             result.Attached = true;
             result.Bar = bar;
             return result;
+        }
+
+        /// <summary>
+        /// 在已摆好 RectTransform 的节点上装出条体（轨道 Image + 手柄 + Scrollbar），
+        /// 供非 ScrollRect 的场景复用（例如时间盘的槽位滑块）。
+        /// </summary>
+        /// <param name="go">已带 RectTransform 的节点（尺寸/锚点由调用方决定）。</param>
+        /// <param name="vertical">true = 竖条，false = 横条。</param>
+        /// <param name="trackClick">轨道是否吃点击。</param>
+        /// <returns>装好的滚动条组件。</returns>
+        public static Scrollbar SetupBarOn(GameObject go, bool vertical, bool trackClick)
+        {
+            Image track = Util.GetOrAddComponent<Image>(go);
+            track.color = new Color(1f, 1f, 1f, TrackAlpha);
+            track.raycastTarget = trackClick;
+
+            GameObject handleHost = new GameObject("Handle", typeof(RectTransform));
+            RectTransform hrt = (RectTransform)handleHost.transform;
+            hrt.SetParent(go.transform, false);
+            hrt.localScale = Vector3.one;
+            hrt.anchorMin = Vector2.zero;
+            hrt.anchorMax = Vector2.one;
+            hrt.offsetMin = new Vector2(1f, 1f);
+            hrt.offsetMax = new Vector2(-1f, -1f);
+            Image hi = Util.GetOrAddComponent<Image>(handleHost);
+            hi.color = new Color(1f, 1f, 1f, HandleAlpha);
+            hi.raycastTarget = true;                 // 手柄始终可拖
+
+            Scrollbar bar = Util.GetOrAddComponent<Scrollbar>(go);
+            bar.handleRect = hrt;
+            bar.targetGraphic = hi;
+            bar.direction = vertical ? Scrollbar.Direction.BottomToTop : Scrollbar.Direction.LeftToRight;
+            bar.navigation = new Navigation { mode = Navigation.Mode.None };
+            return bar;
         }
 
         /// <summary>
