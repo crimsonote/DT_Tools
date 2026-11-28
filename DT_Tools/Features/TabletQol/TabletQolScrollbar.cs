@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace DT_Tools.Features.TabletQol
 {
     /// <summary>
-    /// ① 滚动条：运行时给平板/发信机列表的 ScrollRect 补上可拖拽滚动条。
+    /// ① 滚动条：运行时给平板/发信机/讲台大屏列表的 ScrollRect 补上可拖拽滚动条。
     /// </summary>
     /// <remarks>
     /// 装配细节（轨道/手柄/方向/可见性）统一在 <see cref="ScrollbarFactory"/>，本类只负责把
@@ -18,7 +18,8 @@ namespace DT_Tools.Features.TabletQol
     /// </remarks>
     internal static class TabletQolScrollbar
     {
-        private const string BarName = "DT_TabletScrollbar";
+        /// <summary>本功能挂的条名；按它识别「已是我们挂的」，也用于热关闭时清理。</summary>
+        internal const string BarName = "DT_TabletScrollbar";
 
         /// <summary>
         /// 给指定 ScrollRect 挂滚动条，并记录结果。
@@ -27,8 +28,9 @@ namespace DT_Tools.Features.TabletQol
         /// <param name="label">列表名（日志用）。</param>
         /// <param name="reason">触发原因（日志用）。</param>
         /// <param name="replaceExisting">是否换掉原版自带的滚动条。</param>
+        /// <param name="owner">列表所属界面名（日志用，默认「平板」）。</param>
         /// <returns>本次是否新挂上。</returns>
-        public static bool Attach(ScrollRect scroll, string label, string reason, bool replaceExisting = false)
+        public static bool Attach(ScrollRect scroll, string label, string reason, bool replaceExisting = false, string owner = "平板")
         {
             if (scroll == null)
                 return false;
@@ -47,7 +49,7 @@ namespace DT_Tools.Features.TabletQol
                 return false;
 
             Log.Info<TabletQolFeature>(
-                $"平板列表已挂滚动条：{label}（{reason}；{(result.Vertical ? "右侧竖条" : "底部横条")}，" +
+                $"{owner}列表已挂滚动条：{label}（{reason}；{(result.Vertical ? "右侧竖条" : "底部横条")}，" +
                 $"宽 {Mathf.Clamp(TabletQolFeature.BarWidth, 4, 40)}px，内缩 {Mathf.Clamp(TabletQolFeature.BarOffset, 0, 60)}px，" +
                 $"{(TabletQolFeature.BarAlwaysVisible ? "常驻" : "内容超出时才出现")}，" +
                 $"{(TabletQolFeature.BarTrackClickPages ? "轨道吃点击" : "轨道不吃点击")}；" +

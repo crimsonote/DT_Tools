@@ -15,6 +15,9 @@ namespace DT_Tools.Features.TabletQol
     ///    - 平板「线索」列表（<c>UI_GameTablet.ClueSrollRect</c>，公开属性 :66099）——会议与调查
     ///      共用同一块 UI，两个阶段默认都开「线索」页 ⇒ 挂两个点（Init :66702 与 Section setter）
     ///      才能两阶段都生效。
+    ///    - 讲台大屏（<c>UI_TrialScreenPopup</c>，:77571）——学级裁判里站在讲台操作大屏时打开的弹窗，
+    ///      线索 <c>_clueScroll</c>（:77804）与照片 <c>_photoScroll</c>（:77802）两份列表原版都没有可见滚动条，
+    ///      线索一多只能靠滚轮/拖拽翻。挂点用 Init（:77914）与 SetSection（:78475），切页签时补挂。
     ///    - 发信机聊天栏（<c>UI_ChatDevicePopup._scroll</c> :60888）——公共频道与秘密频道在 0.2.0
     ///      已拆开：发信机只剩公开频道（<c>Open(ChatDevice, bool readOnly)</c> :60928），
     ///      秘密通话走黑幕无线电 <c>UI_MastermindRadio</c>（另一套 UI，无此滚动列表）。
@@ -46,7 +49,7 @@ namespace DT_Tools.Features.TabletQol
     /// 两个列表在会议与调查里是同一个 UI_GameTablet 的同一块，因此滚动条挂 Init 与 Section setter 两个点。
     /// </remarks>
     [PatchFeature(
-        "客户端体验优化：① 给平板照片/线索列表、发信机聊天栏（公开频道）、设置→举报页玩家列表、设备线索预览面板挂可拖拽滚动条（贴边；举报页的滚动区在游戏内本是禁用状态，挂条时会一并打开；线索预览面板同时支持滚轮/拖动回看）；② 点「提交线索」先弹二次确认栏（平板内嵌一张原版线索卡片，庭审屏只显示标题；确认后才提交）。两项可分别开关（客户端，自己装生效）。",
+        "客户端体验优化：① 给平板照片/线索列表、讲台大屏（学级裁判操作大屏时的线索/照片列表）、发信机聊天栏（公开频道）、设置→举报页玩家列表、设备线索预览面板挂可拖拽滚动条（贴边；举报页的滚动区在游戏内本是禁用状态，挂条时会一并打开；线索预览面板同时支持滚轮/拖动回看）；② 点「提交线索」先弹二次确认栏（平板内嵌一张原版线索卡片，庭审屏只显示标题；确认后才提交）。两项可分别开关（客户端，自己装生效）。",
         defaultEnabled: false,
         side: FeatureSide.Client,
         Tags = FeatureTag.UiTablet | FeatureTag.UiPopup | FeatureTag.UiChat,
@@ -68,6 +71,9 @@ namespace DT_Tools.Features.TabletQol
 
         [Config("① 滚动条：给设置→举报页的玩家列表挂（原版这个滚动区在游戏内是禁用状态，人多时列表被裁掉、看不全；挂条时会一并打开它）。")]
         public static bool ScrollbarReport = true;
+
+        [Config("① 滚动条：给讲台大屏挂（学级裁判里站在讲台操作大屏时打开的弹窗：线索列表与照片列表各一根）。")]
+        public static bool ScrollbarTrialScreen = true;
 
         [Config("① 滚动条：给设备线索预览面板挂（扫描设备时右下角滑出的线索卡片列表）。原版只会以固定速度自动滑到底，挂上后可滚轮/拖动向上回看；一动鼠标即停掉自动滑动。")]
         public static bool ScrollbarCluePreview = true;
@@ -110,12 +116,13 @@ namespace DT_Tools.Features.TabletQol
         public static float ButtonAlpha = 0.85f;
 
         /// <summary>
-        /// 热关闭：确认栏与线索预览面板的滚动区都是运行期自建对象，随功能关闭一并清理（AGENTS.md §8）。
+        /// 热关闭：确认栏、线索预览面板的滚动区、讲台大屏的两根条都是运行期自建对象，随功能关闭一并清理（AGENTS.md §8）。
         /// </summary>
         private static void OnDisabled()
         {
             TabletQolConfirm.Hide();
             TabletQolCluePreview.DisableAll();
+            TabletQolTrialScreen.DetachAll();
         }
     }
 }
