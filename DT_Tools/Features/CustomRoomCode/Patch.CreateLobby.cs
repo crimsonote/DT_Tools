@@ -1,4 +1,5 @@
 using DT_Tools.Core;
+using DT_Tools.Game;
 using DummyClient;
 using HarmonyLib;
 
@@ -24,7 +25,7 @@ namespace DT_Tools.Features.CustomRoomCode
             if (!Engine.Enabled<CustomRoomCodeFeature>())
                 return;
 
-            string custom = CustomRoomCodeLogic.SanitizeCode();
+            string custom = RoomLobbyData.SanitizeRoomCode(CustomRoomCodeFeature.RoomCode);
             if (string.IsNullOrEmpty(custom))
                 return;
 

@@ -1,4 +1,5 @@
 using DT_Tools.Core;
+using DT_Tools.Game;
 using DummyClient;
 using HarmonyLib;
 
@@ -20,8 +21,8 @@ namespace DT_Tools.Features.CustomRoomName
             if (!Engine.Enabled<CustomRoomNameFeature>())
                 return;
 
-            // 清洗链（trim→去富文本→trim→64 截断）唯一实现复用 Logic.SanitizeName
-            string custom = CustomRoomNameLogic.SanitizeName();
+            // 清洗链（trim→去富文本→trim→64 截断）唯一实现在 Game/RoomLobbyData
+            string custom = RoomLobbyData.SanitizeRoomName(CustomRoomNameFeature.RoomName);
             if (string.IsNullOrEmpty(custom))
                 return;
 

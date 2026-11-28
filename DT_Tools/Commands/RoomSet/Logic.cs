@@ -1,0 +1,399 @@
+using System;
+using DT_Tools.Core;
+using DT_Tools.Features.LobbyMaxPlayers;
+using DT_Tools.Game;
+using DummyClient;
+using Steamworks;
+
+namespace DT_Tools.Commands.RoomSet
+{
+    /// <summary>
+    /// /room_set 业务：房间参数读取、子键校验与写入。
+    /// </summary>
+    /// <remarks>
+    /// 只改 Steam Lobby 元数据（房间列表读的那些键），不碰对局逻辑。
+    /// 写入统一走 <see cref="RoomLobbyData.TryWrite"/>（与 CustomRoomCode / CustomRoomName 同一实现），
+    /// 房间名与房间码的清洗复用 <see cref="RoomLobbyData.SanitizeRoomName"/> / <see cref="RoomLobbyData.SanitizeRoomCode"/>。
+    /// </remarks>
+    internal static class RoomSetLogic
+    {
+        /// <summary>
+        /// 日志 tag，与命令执行上下文一致（WebUI 控制台按会话过滤）。
+        /// </summary>
+        private const string Tag = "cmd:room_set";
+
+        /// <summary>
+        /// 对外显示人数的上限。
+        /// </summary>
+        /// <remarks>
+        /// 取 Steam 大厅容器上限（原版常量 16），对外显示值不应超过容器容量。
+        /// </remarks>
+        private const int MaxDisplayMembers = 16;
+
+        /// <summary>
+        /// 原版房间语言白名单（22 项，与 0.2.0 UI_LobbyScene.ROOM_LANGUAGES 一致）。
+        /// </summary>
+        internal static readonly string[] Languages =
+        {
+            "한국어", "English", "日本語", "简体中文", "繁體中文", "Русский", "Français", "Polski", "Deutsch", "ไทย",
+            "Português", "Português (Brasil)", "Bahasa Indonesia", "Filipino", "Italiano", "Svenska", "Español",
+            "Nederlands", "Türkçe", "Tiếng Việt", "Bahasa Melayu", "Dansk",
+        };
+
+        /// <summary>
+        /// 读取当前房间的全部可改参数。
+        /// </summary>
+        /// <param name="snapshot">读取结果；失败时为 null。</param>
+        /// <param name="errCode">失败错误码（小写英文短词）；成功时为 null。</param>
+        /// <param name="errText">失败中文提示；成功时为 null。</param>
+        /// <returns>位于某个 Steam 大厅内时为 true。</returns>
+        public static bool TryReadAll(out RoomSetSnapshot snapshot, out string errCode, out string errText)
+        {
+            snapshot = null;
+
+            var lobby = Managers.Network?.Lobby;
+            if (lobby == null || lobby.LobbyId == CSteamID.Nil)
+            {
+                errCode = "not in room";
+                errText = "当前不在任何房间（还没有 Steam 大厅）。先 /create_room 或 /join。";
+                return false;
+            }
+
+            string Read(string key) => SteamMatchmaking.GetLobbyData(lobby.LobbyId, key) ?? "";
+
+            snapshot = new RoomSetSnapshot
+            {
+                Name = Read(SteamLobbyManager.LOBBY_DATA_NAME_KEY),
+                Code = Read(SteamLobbyManager.LOBBY_DATA_CODE_KEY),
+                Visibility = Read(SteamLobbyManager.LOBBY_DATA_VISIBILITY_KEY),
+                Mic = Read(SteamLobbyManager.LOBBY_DATA_MIC_KEY),
+                Lang = Read(SteamLobbyManager.LOBBY_DATA_LANG_KEY),
+                Region = Read(SteamLobbyManager.LOBBY_DATA_REGION_KEY),
+                State = Read(SteamLobbyManager.LOBBY_DATA_STATE_KEY),
+                MembersRaw = Read(SteamLobbyManager.LOBBY_DATA_MEMBERS_KEY),
+                MaxUser = Engine.Enabled<LobbyMaxPlayersFeature>()
+                    ? LobbyMaxPlayersFeature.MaxMembers
+                    : SteamLobbyManager.MaxMembers,
+                SteamMembers = lobby.GetMembers().Count,
+                RoomBuild = Read(SteamLobbyManager.LOBBY_DATA_BUILD_KEY),
+                LocalBuild = SteamLobbyManager.GetMyBuildId(),
+            };
+            errCode = null;
+            errText = null;
+            return true;
+        }
+
+        /// <summary>
+        /// 校验并写入一个子键。
+        /// </summary>
+        /// <remarks>
+        /// 只有 Steam 大厅所有者（房主）能写 Lobby 元数据；框架门禁校验的是游戏主机身份，
+        /// 主机迁移窗口内两者可能短暂不一致，故这里再判一次 <c>lobby.IsHost</c>。
+        /// </remarks>
+        /// <param name="key">子键名（name/code/visibility/mic/lang/region/state/members）。</param>
+        /// <param name="rawValue">命令层给出的原始值（name 已按空格拼回）。</param>
+        /// <param name="normalized">写入数据库的规范化值；失败时为 null。</param>
+        /// <param name="errCode">失败错误码；成功时为 null。</param>
+        /// <param name="errText">失败中文提示；成功时为 null。</param>
+        /// <returns>写入成功时为 true。</returns>
+        public static bool TryApply(
+            string key, string rawValue, out string normalized, out string errCode, out string errText)
+        {
+            normalized = null;
+
+            var lobby = Managers.Network?.Lobby;
+            if (lobby == null || lobby.LobbyId == CSteamID.Nil)
+            {
+                errCode = "not in room";
+                errText = "当前不在任何房间（还没有 Steam 大厅）。先 /create_room 或 /join。";
+                return false;
+            }
+
+            // 只有 Steam 大厅所有者能改元数据；与框架门禁（游戏主机身份）互补，不算重复门禁
+            if (!lobby.IsHost)
+            {
+                errCode = "host only";
+                errText = "当前不是房主（只有 Steam 大厅所有者能改房间参数）。";
+                return false;
+            }
+
+            switch (key)
+            {
+                case "name":
+                {
+                    string value = RoomLobbyData.SanitizeRoomName(rawValue);
+                    if (value.Length == 0)
+                    {
+                        errCode = "invalid value";
+                        errText = "房间名不能为空（去掉富文本标签后为空）。";
+                        return false;
+                    }
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_NAME_KEY, value, "房间名",
+                        () => Managers.Network.SetRoomName(value), out errCode, out errText);
+                }
+
+                case "code":
+                {
+                    string value = IsRandomCode(rawValue)
+                        ? Util.GenerateRandomRoomCode()
+                        : RoomLobbyData.SanitizeRoomCode(rawValue);
+                    if (value.Length == 0)
+                    {
+                        errCode = "invalid value";
+                        errText = $"房间码只允许 A–Z 与 0–9，长度 1–{RoomLobbyData.RoomCodeMaxLength}。用「code random」生成随机码。";
+                        return false;
+                    }
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_CODE_KEY, value, "房间码",
+                        () => Managers.Network.SetInfo(value), out errCode, out errText);
+                }
+
+                case "visibility":
+                {
+                    string value = NormalizeVisibility(rawValue);
+                    if (value == null)
+                    {
+                        errCode = "invalid value";
+                        errText = "对外可见性只接受 public / private（或 公开 / 私密）。";
+                        return false;
+                    }
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_VISIBILITY_KEY, value, "对外可见性",
+                        null, out errCode, out errText);
+                }
+
+                case "mic":
+                {
+                    string value = NormalizeMic(rawValue);
+                    if (value == null)
+                    {
+                        errCode = "invalid value";
+                        errText = "麦克风只接受 on / off（或 开 / 关）。";
+                        return false;
+                    }
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_MIC_KEY, value, "麦克风图标",
+                        null, out errCode, out errText);
+                }
+
+                case "lang":
+                {
+                    string value = NormalizeLanguage(rawValue);
+                    if (value == null)
+                    {
+                        errCode = "invalid value";
+                        errText = "语言不在原版白名单内。可用值：" + string.Join(" / ", Languages) + " / any。";
+                        return false;
+                    }
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_LANG_KEY, value, "语言",
+                        null, out errCode, out errText);
+                }
+
+                case "region":
+                {
+                    string value = NormalizeRegion(rawValue);
+                    if (value == null)
+                    {
+                        errCode = "invalid value";
+                        errText = "地区只接受 KR / JP / CN / HMT / AsiaPacific / America / Europe。";
+                        return false;
+                    }
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_REGION_KEY, value, "地区",
+                        null, out errCode, out errText);
+                }
+
+                case "state":
+                {
+                    string value = NormalizeState(rawValue);
+                    if (value == null)
+                    {
+                        errCode = "invalid value";
+                        errText = "状态只接受 lobby / ingame（或 等待 / 进行中）。";
+                        return false;
+                    }
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_STATE_KEY, value, "房间状态",
+                        null, out errCode, out errText);
+                }
+
+                case "members":
+                {
+                    if (!int.TryParse(rawValue, out int count) ||
+                        count < 1 || count > MaxDisplayMembers)
+                    {
+                        errCode = "invalid value";
+                        errText = $"对外显示人数需要 1–{MaxDisplayMembers} 的整数。";
+                        return false;
+                    }
+                    string value = count.ToString();
+                    normalized = value;
+                    return Write(SteamLobbyManager.LOBBY_DATA_MEMBERS_KEY, value, "对外显示人数",
+                        null, out errCode, out errText);
+                }
+
+                default:
+                    errCode = "usage";
+                    errText = "未知子键。可用：name / code / visibility / mic / lang / region / state / members。";
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// 写一个 Lobby 键并统一填充错误码。
+        /// </summary>
+        /// <param name="lobbyKey">Steam Lobby 数据键。</param>
+        /// <param name="value">已规范化的值。</param>
+        /// <param name="label">中文标签，用于日志。</param>
+        /// <param name="onSet">写入后同步本地显示的动作，可为 null。</param>
+        /// <param name="errCode">失败错误码；成功时为 null。</param>
+        /// <param name="errText">失败中文提示；成功时为 null。</param>
+        /// <returns>写入成功时为 true。</returns>
+        private static bool Write(
+            string lobbyKey, string value, string label, Action onSet,
+            out string errCode, out string errText)
+        {
+            if (RoomLobbyData.TryWrite(lobbyKey, value, label, "命令", Tag, onSet, out string error))
+            {
+                errCode = null;
+                errText = null;
+                return true;
+            }
+
+            errCode = "lobby write failed";
+            errText = $"写入{label}失败：{error}";
+            return false;
+        }
+
+        /// <summary>
+        /// 判断是否要求生成随机房间码。
+        /// </summary>
+        /// <param name="raw">用户输入的原始值。</param>
+        /// <returns>输入为 random 或 随机 时为 true。</returns>
+        private static bool IsRandomCode(string raw)
+            => string.Equals(raw, "random", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(raw, "随机", StringComparison.Ordinal);
+
+        /// <summary>
+        /// 规范化对外可见性。
+        /// </summary>
+        /// <param name="raw">原始输入。</param>
+        /// <returns>public 或 private；非法值为 null。</returns>
+        private static string NormalizeVisibility(string raw)
+        {
+            if (string.Equals(raw, "public", StringComparison.OrdinalIgnoreCase) || raw == "公开")
+                return SteamLobbyManager.LOBBY_VIS_PUBLIC;
+            if (string.Equals(raw, "private", StringComparison.OrdinalIgnoreCase) || raw == "私密")
+                return SteamLobbyManager.LOBBY_VIS_PRIVATE;
+            return null;
+        }
+
+        /// <summary>
+        /// 规范化麦克风图标开关。
+        /// </summary>
+        /// <param name="raw">原始输入。</param>
+        /// <returns>on 或 off；非法值为 null。</returns>
+        private static string NormalizeMic(string raw)
+        {
+            if (string.Equals(raw, "on", StringComparison.OrdinalIgnoreCase) || raw == "开")
+                return "on";
+            if (string.Equals(raw, "off", StringComparison.OrdinalIgnoreCase) || raw == "关")
+                return "off";
+            return null;
+        }
+
+        /// <summary>
+        /// 规范化状态。
+        /// </summary>
+        /// <param name="raw">原始输入。</param>
+        /// <returns>lobby 或 ingame；非法值为 null。</returns>
+        private static string NormalizeState(string raw)
+        {
+            if (string.Equals(raw, "lobby", StringComparison.OrdinalIgnoreCase) ||
+                raw == "等待" || raw == "等待中")
+                return SteamLobbyManager.LOBBY_STATE_LOBBY;
+            if (string.Equals(raw, "ingame", StringComparison.OrdinalIgnoreCase) ||
+                raw == "进行中")
+                return SteamLobbyManager.LOBBY_STATE_INGAME;
+            return null;
+        }
+
+        /// <summary>
+        /// 规范化语言：白名单内按原样返回，any 归一为原版的 ANY。
+        /// </summary>
+        /// <param name="raw">原始输入。</param>
+        /// <returns>白名单内的语言名或 ANY；非法值为 null。</returns>
+        private static string NormalizeLanguage(string raw)
+        {
+            if (string.Equals(raw, "any", StringComparison.OrdinalIgnoreCase) ||
+                raw == "任意" || raw == "任意语言")
+                return "ANY";
+
+            foreach (string language in Languages)
+            {
+                if (string.Equals(language, raw, StringComparison.OrdinalIgnoreCase))
+                    return language;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 规范化地区：按 <c>Define.ERegion</c> 枚举名解析，再转成 Lobby 元数据字符串。
+        /// </summary>
+        /// <param name="raw">原始输入（枚举名，大小写不敏感）。</param>
+        /// <returns>Lobby 元数据字符串；非法值为 null。</returns>
+        private static string NormalizeRegion(string raw)
+        {
+            if (!Enum.TryParse(raw, ignoreCase: true, out Define.ERegion region))
+                return null;
+            if (!Enum.IsDefined(typeof(Define.ERegion), region))
+                return null;
+
+            return RegionUtil.ToMetadataString(region);
+        }
+    }
+
+    /// <summary>
+    /// 房间参数快照：<c>/room_set</c> 预览与机器通道的数据源。
+    /// </summary>
+    internal sealed class RoomSetSnapshot
+    {
+        /// <summary>房间名（Lobby 键 name）。</summary>
+        public string Name;
+
+        /// <summary>房间码（Lobby 键 code）。</summary>
+        public string Code;
+
+        /// <summary>对外可见性（public / private）。</summary>
+        public string Visibility;
+
+        /// <summary>麦克风图标（on / off）。</summary>
+        public string Mic;
+
+        /// <summary>语言名（原版白名单或 ANY）。</summary>
+        public string Lang;
+
+        /// <summary>地区（Lobby 元数据字符串）。</summary>
+        public string Region;
+
+        /// <summary>房间状态（lobby / ingame）。</summary>
+        public string State;
+
+        /// <summary>对外显示人数的原始值（Lobby 键 members）。</summary>
+        public string MembersRaw;
+
+        /// <summary>生效的进房人数上限。</summary>
+        public int MaxUser;
+
+        /// <summary>Steam 大厅实际成员数（与对外显示值可能不同）。</summary>
+        public int SteamMembers;
+
+        /// <summary>房间 build（Lobby 键 build，只读）。</summary>
+        public string RoomBuild;
+
+        /// <summary>本机生效的 build（GetMyBuildId，含跨版本联机的改写）。</summary>
+        public string LocalBuild;
+    }
+}
