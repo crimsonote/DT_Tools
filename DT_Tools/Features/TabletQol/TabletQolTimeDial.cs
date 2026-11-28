@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Reflection;
 using DT_Tools.Core;
 using DT_Tools.Game;
@@ -71,7 +71,7 @@ namespace DT_Tools.Features.TabletQol
         }
 
         /// <summary>
-        /// 给一个时间盘挂横条；已挂过是空操作。
+        /// 给一个时间盘挂横条；已挂过是空操作（但会重新激活被关掉的条）。
         /// </summary>
         /// <param name="dial">时间盘实例。</param>
         public static void Attach(UI_TimelineBar dial)
@@ -80,8 +80,18 @@ namespace DT_Tools.Features.TabletQol
                 return;
 
             RectTransform strip = Traverse.Create(dial).Field<RectTransform>("_strip").Value;   // 0.2.0 :114183
-            if (strip == null || strip.Find(HostName) != null)
+            if (strip == null)
                 return;
+
+            // 已挂过。历史版本把脚本挂在条自己身上，`LateUpdate` 一关条就永久醒不过来；
+            // 这里顺手把 inactive 的旧条重新激活（挂点已改成时间盘根节点，见下）。
+            Transform existing = strip.Find(HostName);
+            if (existing != null)
+            {
+                if (!existing.gameObject.activeSelf)
+                    existing.gameObject.SetActive(true);
+                return;
+            }
 
             float thickness = Mathf.Clamp(TabletQolFeature.BarWidth, 5f, 12f);
             float inset = Mathf.Clamp(TabletQolFeature.BarOffset, 0f, 60f);
@@ -94,7 +104,7 @@ namespace DT_Tools.Features.TabletQol
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
             rt.sizeDelta = new Vector2(StripWidth - inset * 2f, thickness);
-            rt.anchoredPosition = new Vector2(0f, 2f);        // 下缘内侧 2px
+            rt.anchoredPosition = new Vector2(0f, 8f);        // 下缘内侧，让开底部刻度齿
 
             Scrollbar bar = ScrollbarFactory.SetupBarOn(host, vertical: false, trackClick: true);
 
@@ -103,33 +113,45 @@ namespace DT_Tools.Features.TabletQol
             if (host.GetComponent<Image>() is Image track)
             {
                 Color c = track.color;
-                c.a = 0.22f;
+                c.a = 0.40f;
                 track.color = c;
             }
             if (bar.targetGraphic is Image handle)
             {
                 Color c = handle.color;
-                c.a = 0.75f;
+                c.a = 0.92f;
                 handle.color = c;
             }
 
-            var scrub = host.AddComponent<TabletQolTimeDialScrub>();
-            scrub.Bind(dial, bar);
+            // ⚠️ 脚本必须挂在时间盘根节点（永远 active），不能挂在 host 上：
+            // LateUpdate 会用 host.SetActive 按「是否可滑」开关条本身，挂 host 上会把
+            // 脚本一起关掉，之后再也没人能把条打开（0.2.0 实机：三处盘全部永久消失）。
+            var scrub = dial.gameObject.AddComponent<TabletQolTimeDialScrub>();
+            scrub.Bind(dial, bar, host);
 
+            string owner = dial.transform.parent != null ? dial.transform.parent.name : dial.name;
             Log.Info<TabletQolFeature>(
-                $"时间盘已挂横向滚动条（盘面下缘内侧：{Mathf.RoundToInt(rt.sizeDelta.x)}×{Mathf.RoundToInt(thickness)}px，拖条只移动视图）");
+                $"时间盘[{owner}]已挂横向滚动条（盘面下缘内侧：{Mathf.RoundToInt(rt.sizeDelta.x)}×{Mathf.RoundToInt(thickness)}px，拖条只移动视图）");
         }
 
         /// <summary>
         /// 热关闭：摘掉所有时间盘上的滑块。
         /// </summary>
+        /// <remarks>
+        /// 脚本挂在时间盘根节点上，所以只能销毁它持有的 <see cref="TabletQolTimeDialScrub.Host"/>，
+        /// 不能 `Destroy(scrub.gameObject)`（那会连同时间盘本体一起删掉）。
+        /// </remarks>
         public static void DetachAll()
         {
             foreach (var scrub in UnityEngine.Object.FindObjectsByType<TabletQolTimeDialScrub>(
                 UnityEngine.FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None))
             {
-                if (scrub != null)
-                    UnityEngine.Object.Destroy(scrub.gameObject);
+                if (scrub == null)
+                    continue;
+
+                if (scrub.Host != null)
+                    UnityEngine.Object.Destroy(scrub.Host);
+                UnityEngine.Object.Destroy(scrub);
             }
         }
     }
@@ -151,6 +173,12 @@ namespace DT_Tools.Features.TabletQol
 
         private Scrollbar _bar;
 
+        /// <summary>条自己的节点（脚本挂在时间盘根节点上，开关的是它，不是脚本宿主）。</summary>
+        private GameObject _host;
+
+        /// <summary>条自己的节点（<see cref="TabletQolTimeDial.DetachAll"/> 销毁时用）。</summary>
+        internal GameObject Host => _host;
+
         private FieldInfo _scrollField;
 
         private FieldInfo _labelsDirtyField;
@@ -170,10 +198,12 @@ namespace DT_Tools.Features.TabletQol
         /// </summary>
         /// <param name="dial">时间盘实例。</param>
         /// <param name="bar">本功能挂的横条。</param>
-        public void Bind(UI_TimelineBar dial, Scrollbar bar)
+        /// <param name="host">横条自己的节点（脚本宿主是时间盘根节点，两者分开）。</param>
+        public void Bind(UI_TimelineBar dial, Scrollbar bar, GameObject host)
         {
             _dial = dial;
             _bar = bar;
+            _host = host;
             _scrollField = AccessTools.Field(typeof(UI_TimelineBar), "_scroll");
             _labelsDirtyField = AccessTools.Field(typeof(UI_TimelineBar), "_labelsDirty");
             _slotsField = AccessTools.Field(typeof(UI_TimelineBar), "_slots");
@@ -196,17 +226,21 @@ namespace DT_Tools.Features.TabletQol
             if (_bar != null)
                 _bar.onValueChanged.RemoveListener(OnValueChanged);
             ReleaseView();
+
+            // 脚本挂在时间盘根节点上，销毁脚本时把条一起收掉（不能反过来删脚本宿主）。
+            if (_host != null)
+                UnityEngine.Object.Destroy(_host);
         }
 
         private void LateUpdate()
         {
-            if (_dial == null || _bar == null)
+            if (_dial == null || _bar == null || _host == null)
                 return;
 
             float maxScroll = MaxScroll();
             bool usable = maxScroll > 1f;                    // 一屏放得下时没有可滑的
-            if (_bar.gameObject.activeSelf != usable)
-                _bar.gameObject.SetActive(usable);
+            if (_host.activeSelf != usable)
+                _host.SetActive(usable);                     // ⚠️ 只开关条自己，脚本宿主始终 active
             if (!usable)
             {
                 ReleaseView();
