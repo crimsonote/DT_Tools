@@ -1,11 +1,10 @@
-﻿using System;
+using System;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
 using DT_Tools.Automation;
 using DT_Tools.Commands;
 using DT_Tools.Core;
-using DT_Tools.Game;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -25,7 +24,6 @@ namespace DT_Tools
             // 主线程泵 + 协程宿主（常驻）：HTTP/文件监听线程投递的生命周期钩子
             // （WireLifecycle）在此安全触碰 Unity API
             CoroutineHost.EnsureCreated();
-            Application.quitting += StopGamepadOnQuit;
 
             var result = Engine.Load(new Harmony(MyPluginInfo.PLUGIN_GUID), config, Logger);
             CommandRegistry.Load();
@@ -73,19 +71,6 @@ namespace DT_Tools
             {
                 Log.Info("Plugin",
                     $"{MyPluginInfo.PLUGIN_GUID} 加载完成：补丁功能 {result.MountedCount} 个，自动化模块 {result.ModuleCount} 个，命令 {CommandRegistry.All.Count} 条（Enabled 支持局内热切换）。");
-            }
-        }
-
-        // 退出时托管线程会被强杀，先正常停止以免残留按下的键。
-        private static void StopGamepadOnQuit()
-        {
-            try
-            {
-                GamepadService.Stop(300);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn("Plugin", ex, "退出时停止手柄线程失败");
             }
         }
     }

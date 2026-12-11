@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Reflection;
+using System.Collections.Generic;
 using Data;
 using DT_Tools.Core;
 using HarmonyLib;
@@ -99,15 +98,6 @@ namespace DT_Tools.Features.UnlockMadeline
             if (Managers.Data.SkillDic.TryGetValue(characterData.Skill, out var skill))          // 原版 :517-520（SkillData.IsActive：Data/SkillData.cs:11）
                 WriteText(__instance, 7, Managers.GetText(skill.IsActive ? "Active" : "Passive"));
 
-            // 0.2.3 的主信息面板会按技能刷新图标；此处接管后需自行同步，否则残留上一角色的图标。
-            GameObject skillRow = Traverse.Create(__instance).Field("_mainSkillRow").GetValue<GameObject>();
-            if (skillRow != null && skillRow.TryGetComponent<Image>(out var skillIcon))
-                skillIcon.sprite = Managers.Resource.Load<Sprite>(characterData.Skill.ToString() + "_skill.sprite");
-
-            // 0.2.3f 的 SetMainInfo 末尾会对这两段文本做 640px 折行；此处接管后原方法体不执行，需自行补上。
-            WrapMainInfoText(__instance, 5);
-            WrapMainInfoText(__instance, 8);
-
             // 动画尾巴（原版 :496-497 DOComplete 与 :524-536 的 0.2s DOTween 缩放淡入）：
             // 工程未引用 DOTween 程序集，无法直接调扩展；其各补间终态均为可见
             // （alpha=1 / scaleX=1），与直写终态一致，故直接落终态（等价原版
@@ -132,19 +122,6 @@ namespace DT_Tools.Features.UnlockMadeline
             var label = UnlockMadelineUi.GetText(__instance, idx);
             if (label != null)
                 label.text = text;
-        }
-
-        // 0.2.3f 新增的私有静态方法；旧版取不到时为空，调用处自动降级。
-        private static readonly MethodInfo WrapMainInfoTextMethod =
-            AccessTools.Method(typeof(UI_PickPopup), "WrapMainInfoText");
-
-        private static void WrapMainInfoText(UI_PickPopup __instance, int idx)
-        {
-            if (WrapMainInfoTextMethod == null)
-                return;
-            var label = UnlockMadelineUi.GetText(__instance, idx);
-            if (label != null)
-                WrapMainInfoTextMethod.Invoke(null, new object[] { label });
         }
     }
 

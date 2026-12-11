@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using DT_Tools.Core;
 using HarmonyLib;
 using TMPro;
@@ -12,13 +12,13 @@ namespace DT_Tools.Features.ChatHistory
     internal enum ChatHistorySource
     {
         ChatBar,
-        Tablet,
-        Interphone
+        Interphone,
+        Radio
     }
 
     /// <summary>
-    /// 历史频道：全局聊天（快捷条与平板同一 EChatType.NormalChat 频道，共用一份历史）；
-    /// 打字机公开（EChatType.DeviceChat）与秘密（EChatType.SecretChat）各自独立，
+    /// 历史频道：全局聊天（0.2.0 唯一出口是 EChatType.NormalChat，聊天条共用一份历史）；
+    /// 发信机公开（EChatType.DeviceChat）与无线电秘密（EChatType.SecretChat）各自独立，
     /// 秘密频道消息翻出重发不至泄进公开频道。
     /// </summary>
     internal enum ChatHistoryChannel
@@ -30,8 +30,9 @@ namespace DT_Tools.Features.ChatHistory
 
     /// <summary>
     /// 本机聊天历史（各频道分池）：全局聊天统一从 VoiceManager.SendChatMessage 发出
-    /// （0.1.18c VoiceManager.cs:1286），打字机两频道分别走 SendDeviceChatMessage（:1298）
-    /// 与 SendSecretChatMessage（:1303），在各自发送点记录，保证历史与实际发出一致。
+    /// （0.2.0 VoiceManager.cs:56115 → SendChatPacket(EChatType.NormalChat)），发信机走
+    /// SendDeviceChatMessage（:56174 → DeviceChat），无线电走 SendRadioMessage（:56226 → SecretChat），
+    /// 在各自发送点记录，保证历史与实际发出一致。
     /// </summary>
     internal static class ChatHistoryStore
     {
@@ -81,7 +82,9 @@ namespace DT_Tools.Features.ChatHistory
     /// <remarks>
     /// 存在原因：Init 补丁依赖对象 Awake 晚于补丁挂载——大厅为启动场景，部分 UI 的
     /// Awake 早于 BepInEx Chainloader，Init 补丁永远错过；反射绑定失败同理。
-    /// 兜底扫描与 Init 补丁双保险，保证最终一致（对讲机频道按当前 _isSecret 同步）。
+    /// 兜底扫描与 Init 补丁双保险，保证最终一致。0.2.0 的三个输入面互不继承，
+    /// 频道由 UI 类型唯一确定（发信机只剩公开频道，秘密频道独立成黑幕无线电），
+    /// 故不再需要按 _isSecret 动态切换。
     /// </remarks>
     internal static class ChatHistoryMounter
     {
@@ -115,20 +118,21 @@ namespace DT_Tools.Features.ChatHistory
 
         private static void ScanAll()
         {
-            foreach (var tablet in UnityEngine.Object.FindObjectsByType<UI_GameTablet>(UnityEngine.FindObjectsSortMode.None))
+            foreach (var trialChat in UnityEngine.Object.FindObjectsByType<UI_TrialChat>(UnityEngine.FindObjectsSortMode.None))
             {
-                // 与 BindInputField 同源查找（UI_GameTablet.cs:160 枚举成员 ChatInputField，UI_Base.cs:53 BindInputField，Util.cs:302 FindChild<T>）
-                var input = Util.FindChild<TMP_InputField>(tablet.gameObject, "ChatInputField", recursive: true);
-                Ensure(input, ChatHistorySource.Tablet, ChatHistoryChannel.GlobalChat);
+                // _input 为私有字段（0.2.0 UI_TrialChat.cs:97686），BuildInput 里由 GetInputField(0) 取到（:97968）
+                var input = Traverse.Create(trialChat).Field<TMP_InputField>("_input").Value;
+                Ensure(input, ChatHistorySource.ChatBar, ChatHistoryChannel.GlobalChat);
             }
             foreach (var popup in UnityEngine.Object.FindObjectsByType<UI_ChatDevicePopup>(UnityEngine.FindObjectsSortMode.None))
             {
-                var input = Traverse.Create(popup).Field<TMP_InputField>("_input").Value;   // 0.1.18c UI_ChatDevicePopup.cs:42
-                if (input == null)
-                    continue;
-                var secret = Traverse.Create(popup).Field<bool>("_isSecret").Value;         // 0.1.18c UI_ChatDevicePopup.cs:36
-                Ensure(input, ChatHistorySource.Interphone,
-                    secret ? ChatHistoryChannel.InterphoneSecret : ChatHistoryChannel.InterphoneOpen);
+                var input = Traverse.Create(popup).Field<TMP_InputField>("_input").Value;   // 0.2.0 UI_ChatDevicePopup.cs:60878
+                Ensure(input, ChatHistorySource.Interphone, ChatHistoryChannel.InterphoneOpen);
+            }
+            foreach (var radio in UnityEngine.Object.FindObjectsByType<UI_MastermindRadio>(UnityEngine.FindObjectsSortMode.None))
+            {
+                var input = Traverse.Create(radio).Field<TMP_InputField>("_input").Value;   // 0.2.0 UI_MastermindRadio.cs:112465
+                Ensure(input, ChatHistorySource.Radio, ChatHistoryChannel.InterphoneSecret);
             }
         }
 
@@ -183,7 +187,7 @@ namespace DT_Tools.Features.ChatHistory
         private string _draft = "";
 
         /// <summary>
-        /// 当前历史频道；打字机在 Open 时按公开/秘密切换（见 Patch.Mount.cs 的模式补丁）。
+        /// 当前历史频道；由挂载点按 UI 类型唯一确定（0.2.0 起公开/秘密频道不再共用一个弹窗）。
         /// </summary>
         public ChatHistoryChannel Channel { set => _channel = value; }
 
@@ -236,8 +240,8 @@ namespace DT_Tools.Features.ChatHistory
             switch (_source)
             {
                 case ChatHistorySource.ChatBar: return ChatHistoryFeature.ChatBar;
-                case ChatHistorySource.Tablet: return ChatHistoryFeature.Tablet;
-                default: return ChatHistoryFeature.Typewriter;
+                case ChatHistorySource.Interphone: return ChatHistoryFeature.Typewriter;
+                default: return ChatHistoryFeature.Radio;
             }
         }
 

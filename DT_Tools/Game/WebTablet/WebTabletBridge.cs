@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
@@ -354,29 +354,17 @@ namespace DT_Tools.Game.WebTablet
         private static bool IsMine(int playerId)
             => Managers.Player != null && playerId == Managers.Player.MyPlayerID;
 
-        // 0.2.3 把 IsMastermindClueId(int) 改名为 IsRoleClueId(int)；按版本反射兼容，两版都不在时按「不是角色线索」处理。
-        private static readonly System.Reflection.MethodInfo RoleClueMethod =
-            AccessTools.Method(typeof(Define), "IsRoleClueId");
-        private static readonly System.Reflection.MethodInfo MastermindClueMethod =
-            AccessTools.Method(typeof(Define), "IsMastermindClueId");
-
-        private static bool IsRoleClue(int playerId)
-        {
-            System.Reflection.MethodInfo method = RoleClueMethod ?? MastermindClueMethod;
-            if (method == null) return false;
-            try { return (bool)method.Invoke(null, new object[] { playerId }); }
-            catch { return false; }
-        }
-
         private static string NameOf(Player player)
             => player != null ? player.DisplayName : Managers.GetText("WhoSomeone");
 
         private static string NowStamp()
             => DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
+        /// <summary>旧 <c>Define.IsMastermindClueId</c>（11037/11038）在 0.2.0 已删，这里按字面量保留。</summary>
+        private static bool IsMastermindClueId(int playerId) => playerId == 11037 || playerId == 11038;
         private static string WhoText(int playerId)
         {
-            if (IsRoleClue(playerId)) return Managers.GetText("WhoMastermind");
+            if (IsMastermindClueId(playerId)) return Managers.GetText("WhoMastermind");
             if (playerId == BlackClueId) return Managers.GetText("WhoBlack");
             Player player = Managers.Player?.GetPlayerCache(playerId);
             return player != null ? player.DisplayName : Managers.GetText("WhoSomeone");
@@ -385,7 +373,7 @@ namespace DT_Tools.Game.WebTablet
         private static string WhoAvatar(int playerId)
         {
             if (playerId == 0) return "Someone";
-            if (IsRoleClue(playerId)) return "Mastermind";
+            if (IsMastermindClueId(playerId)) return "Mastermind";
             if (playerId == BlackClueId) return "Black";
             return WebTabletAvatar.OfPlayer(Managers.Player?.GetPlayerCache(playerId));
         }

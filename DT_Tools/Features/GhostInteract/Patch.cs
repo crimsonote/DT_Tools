@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using DT_Tools.Core;
 using HarmonyLib;
 using Protocol;
@@ -661,11 +661,6 @@ namespace DT_Tools.Features.GhostInteract
                 if (player.CarryingCorpseId != -1)
                     return false;
 
-                // 0.2.3 起原版对拖尸加了 1 秒冷却；本补丁整体接管了原方法，需自行对齐，
-                // 否则幽灵拖尸速率高于原版，反复抓起/放下会刷屏 ChangeHandItem。
-                if (IsCarryCooling(player))
-                    return false;
-
                 var corpse = __instance.GetCorpse(corpseId);
                 if (corpse == null || corpse.IsHidden || corpse.IsCarried || corpse.IsBombCorpse || corpse.DiscoverdDone)
                     return false;
@@ -673,7 +668,6 @@ namespace DT_Tools.Features.GhostInteract
                 Server.Game.ItemManager.Instance.DropItem(player);
                 corpse.StartCarry(player.PublicInfo.PlayerId);
                 player.CarryingCorpseId = corpseId;
-                StartCarryCooltime(player);
                 player.State = EPlayerState.Carry;
                 player.PublicInfo.HandItemId = corpseId;
                 player.BroadcastModifyPlayer(EModifyPlayerEvent.ChangeHandItem, corpseId);
@@ -681,36 +675,21 @@ namespace DT_Tools.Features.GhostInteract
             }
         }
 
-        // 0.2.3 新增；用反射取值，0.2.0 上自动降级为无冷却。
-        private static bool IsCarryCooling(Server.Game.Player player)
-        {
-            try
-            {
-                var prop = AccessTools.Property(typeof(Server.Game.Player), "IsCarryCorpseCooling");
-                return prop != null && (bool)prop.GetValue(player);
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private static void StartCarryCooltime(Server.Game.Player player)
-        {
-            try
-            {
-                AccessTools.Method(typeof(Server.Game.Player), "StartCarryCorpseCooltime")
-                    ?.Invoke(player, null);
-            }
-            catch
-            {
-            }
-        }
-
         [HarmonyPatch(typeof(Server.Game.HostPacketHandler), "RelayDeviceChat")]
         internal static class RelayDeviceChatPatch
         {
-            private static bool Prefix(Server.Game.GameRoom room, Server.Game.Player sender, int deviceId, string text)
+        /// <summary>0.2.0 的秘密频道广播：只发给黑/暗阵营（等价旧 <c>Replicator.Secrets</c>）。</summary>
+        private static void SendToSecretSide(Server.Game.GameRoom room, S_CHAT_MESSAGE packet)
+        {
+            if (room == null) return;
+            foreach (var p in room.Players)
+            {
+                if (p == null || p.IsDummy || !p.IsAlive) continue;
+                if (p.Color == EPlayerColor.Black || p.Color == EPlayerColor.Dark)
+                    p.Session?.Send(packet);
+            }
+        }
+            private static bool Prefix(Server.Game.GameRoom room, Server.Game.Player sender, int deviceId, string text, bool isSecret)
             {
                 if (!Engine.Enabled<GhostInteractFeature>() || !GhostInteractFeature.AllowChatDevice)
                     return true;
@@ -718,25 +697,32 @@ namespace DT_Tools.Features.GhostInteract
                     return true;
                 if (room.State != EGameState.Survive)
                     return false;
+                if (isSecret && sender.Color != EPlayerColor.Black && sender.Color != EPlayerColor.Dark)
+                    return false;
 
                 var chatDevice = Server.Game.DeviceManager.Instance.GetDeviceById(deviceId) as Server.Game.ChatDevice;
                 if (chatDevice == null || !chatDevice.IsOccupiedBy(sender))
                     return false;
-
-                // 0.2.3 移除了密聊频道（改无线电），原方法只剩公开频道 4 参版本。
                 var msg = new S_CHAT_MESSAGE
                 {
-                    Type = EChatType.DeviceChat,
+                    Type = isSecret ? EChatType.SecretChat : EChatType.DeviceChat,
                     Text = text,
                     PlayerId = 0,
                     DeviceId = deviceId,
                     Time = Server.Game.TimeManager.Instance.SurviveTime
                 };
-                Server.Game.Replicator.AliveReal(msg);
-                if (!sender.IsAlive && sender.Session != null)
-                    sender.Session.Send(msg);
-                room.RecordDeviceChat(msg);
-                chatDevice.RecordMessageClue(sender);
+                if (isSecret)
+                {
+                    SendToSecretSide(room, msg);
+                }
+                else
+                {
+                    Server.Game.Replicator.AliveReal(msg);
+                    if (!sender.IsAlive && sender.Session != null)
+                        sender.Session.Send(msg);
+                    room.RecordDeviceChat(msg);
+                }
+                chatDevice.RecordMessageClue(sender);   // 0.2.0 只收一个参数
                 return false;
             }
         }

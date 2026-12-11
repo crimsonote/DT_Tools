@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using DT_Tools.Core;
 using HarmonyLib;
 using Protocol;
@@ -93,18 +93,10 @@ namespace DT_Tools.Features.UnlockMadeline
     /// <remarks>
     /// 己方 SuperRazer 技能条目为 Madeline 时替换头像与名字（原版无其资源）。
     /// </remarks>
-    [HarmonyPatch]
+    [HarmonyPatch(typeof(UI_InfoSkillSubItem), nameof(UI_InfoSkillSubItem.SetInfo),
+        new global::System.Type[] { typeof(ESkillType), typeof(bool), typeof(bool) })]
     internal static class UnlockMadelineSkillInfoPatch
     {
-        // SetInfo 有两个重载（characterId / ESkillType）。0.2.3 起 ESkillType 重载追加了 owner 参数，
-        // 属性内写死参数类型会匹配不到而回落到 characterId 重载，postfix 取 type 时直接崩。这里按版本逐个精确解析。
-        private static global::System.Reflection.MethodBase TargetMethod()
-        {
-            return AccessTools.Method(typeof(UI_InfoSkillSubItem), nameof(UI_InfoSkillSubItem.SetInfo),
-                       new global::System.Type[] { typeof(ESkillType), typeof(bool), typeof(bool), typeof(int) })
-                   ?? AccessTools.Method(typeof(UI_InfoSkillSubItem), nameof(UI_InfoSkillSubItem.SetInfo),
-                       new global::System.Type[] { typeof(ESkillType), typeof(bool), typeof(bool) });
-        }
         /// <summary>无日志的文本查询：缺键返回 null（Managers.GetText 缺键会 Debug.LogError）。</summary>
         private static string TryText(string key)
         {
