@@ -17,6 +17,7 @@ import avatarNoel from './avatars/Noel.png';
 import avatarRin from './avatars/Rin.png';
 import avatarSeol from './avatars/Seol.png';
 import avatarSoi from './avatars/Soi.png';
+import avatarShulan from './avatars/Shulan.png';
 import avatarSomeone from './avatars/Someone.png';
 
 const SOURCES = {
@@ -34,6 +35,7 @@ const SOURCES = {
   Rin: avatarRin,
   Seol: avatarSeol,
   Soi: avatarSoi,
+  Shulan: avatarShulan,
   Someone: avatarSomeone,
 };
 
@@ -51,6 +53,7 @@ const PERSONAL_COLOR = {
   Hasung: '#715D76',
   Luna: '#65E3D4',
   Miyuki: '#F4D278',
+  Shulan: '#8FD3F5',
 };
 
 /** 头像地址；未知键回退到无名剪影。 */

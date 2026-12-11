@@ -33,6 +33,7 @@ const groups = computed(() => groupByRound(props.clues, props.numbering));
         </div>
         <div v-else class="head">
           <span class="tag">线索</span>
+          <span v-if="c.isMine" class="tag mine">我的</span>
         </div>
         <p v-if="c.isProposition" class="sentence">{{ c.sentence }}</p>
         <div class="fields">
@@ -75,6 +76,7 @@ const groups = computed(() => groupByRound(props.clues, props.numbering));
 .owner { color: var(--text-0); font-weight: 500; }
 .tag { font-size: 10.5px; color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 999px; padding: 0 7px; }
 .tag.hot { color: #ff97ab; border-color: rgba(255, 151, 171, 0.5); }
+.tag.mine { color: var(--accent-amber); border-color: rgba(255, 200, 100, 0.55); }
 .sentence { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-0); word-break: break-word; }
 .fields { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-1); align-items: center; }
 .who { display: inline-flex; align-items: center; gap: 5px; color: var(--text-0); }
