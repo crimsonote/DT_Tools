@@ -1,10 +1,10 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>DT_Tools</AssemblyName>
     <Description>Deadly Trick Plugin</Description>
-    <Version>2.0.0.10</Version>
+    <Version>2.0.0.11</Version>
     <LangVersion>latest</LangVersion>
     <TargetName>$(AssemblyName)_$(Configuration)_$(Version)</TargetName>
     <!-- 相对 csproj 所在目录，上一级的 libs -->
@@ -121,11 +121,6 @@
     </Reference>
     <Reference Include="Unity.TextMeshPro">
       <HintPath>$(GameManaged)\Unity.TextMeshPro.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <!-- 设备线索预览滚动（CluePreviewScroll）：停掉原版 DOAnchorPos 补间用（游戏自身也依赖 DOTween） -->
-    <Reference Include="DOTween">
-      <HintPath>$(GameManaged)\DOTween.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="com.rlabrecque.steamworks.net">

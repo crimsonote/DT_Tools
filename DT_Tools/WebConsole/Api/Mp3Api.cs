@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net;
 using DT_Tools.Commands;
 using DT_Tools.Core;
@@ -75,6 +75,9 @@ namespace DT_Tools.WebConsole.Api
                     Volume = store.Volume,
                     Mic = store.Mic,
                     MicActive = engine.Mic,
+                    Send = store.Send,
+                    SendActive = engine.Send,
+                    VoiceReady = engine.VoiceReady,
                     Local = store.Local,
                     Mode = store.Mode,
                     ActiveId = active.Id,
@@ -272,15 +275,79 @@ namespace DT_Tools.WebConsole.Api
                 store.Mic = enabled.Value;
                 Mp3Playlist.Save();
                 if (engine.Phase == "idle")
-                    return CommandResult.Success(new { message = "已记录混入偏好（下次播放生效）", mic = enabled.Value, micActive = false });
+                    return CommandResult.Success(new { message = "已记录发送偏好（下次播放生效）", mic = enabled.Value, micActive = false });
+
+                if (enabled.Value && store.Send == MicBroadcast.SendVirtual)
+                    return RebuildPlayback(store, "已开启发送（虚拟麦克风），正在从原进度重建播放");
 
                 MicBroadcast.SetMicMix(enabled.Value);
                 bool active = MicBroadcast.Snapshot().Mic;
-                string message = !enabled.Value ? "麦克风混入已关闭（本地继续播放）"
-                    : active ? "麦克风混入已开启"
-                    : "语音未连接，混入待命（本地继续播放；语音就绪后关开一次即可混入）";
+                string message = !enabled.Value ? "发送已关闭（本地继续播放）"
+                    : active ? "已开启混入麦克风"
+                    : "语音未连接，混入待命（本地继续播放；可切换「虚拟麦克风」或语音就绪后再试）";
                 return CommandResult.Success(new { message, mic = enabled.Value, micActive = active });
             });
+        }
+
+        /// <summary>
+        /// POST /api/mp3/send {mode} — 发送方式：mix=混入真实麦克风（需麦克风在录）| virtual=虚拟麦克风代采（不依赖真实麦克风）。
+        /// </summary>
+        /// <remarks>
+        /// 播放中切换会从当前位置重建会话（与暂停/恢复同构）——两种方式挂的采集器不同，不能热切。
+        /// 当前曲目是网易云解析流时不重建（直链会过期、重解析可能超时），偏好留到下一首生效。
+        /// </remarks>
+        /// <param name="ctx">HTTP 请求上下文，请求与响应都通过它读写。</param>
+        public static void HandleSend(HttpListenerContext ctx)
+        {
+            if (!ParseBody(ctx, out var body)) return;
+            string mode = (body.Value<string>("mode") ?? "").Trim().ToLowerInvariant();
+            if (mode != MicBroadcast.SendMix && mode != MicBroadcast.SendVirtual)
+            {
+                HttpServer.WriteJson(ctx.Response, CommandResult.Fail("invalid mode", new { message = "发送方式仅支持 mix/virtual" }));
+                return;
+            }
+            WriteMain(ctx, () =>
+            {
+                var store = Mp3Playlist.Get();
+                store.Send = mode;
+                Mp3Playlist.Save();
+                bool virtualMode = mode == MicBroadcast.SendVirtual;
+                if (!store.Mic)
+                    return CommandResult.Success(new { message = "已记录发送方式（「仅本地」开关为关，开启发送后生效）", send = mode });
+                return RebuildPlayback(store, virtualMode ? "已切换为虚拟麦克风，正在从原进度重建播放" : "已切换为混入麦克风，正在从原进度重建播放");
+            });
+        }
+
+        /// <summary>
+        /// 从当前进度重播当前曲目（切换发送方式、开启发送用）。
+        /// </summary>
+        /// <remarks>
+        /// 混入与代采挂在不同的采集器上，卸载/重挂会重建语音管线，所以只能重建会话；
+        /// 网易云曲目是解析出来的临时直链，重建要重新联网解析，改为下一首生效。
+        /// </remarks>
+        /// <param name="store">歌单库（读取音量、发送开关与发送方式）。</param>
+        /// <param name="message">重建成功时的中文回执。</param>
+        /// <returns>命令结果；空闲时只记录偏好，返回「下次播放生效」。</returns>
+        private static CommandResult RebuildPlayback(Mp3Playlist.Store store, string message)
+        {
+            var engine = MicBroadcast.Snapshot();
+            if (engine.Phase != "playing" || string.IsNullOrEmpty(_currentPath) || !OwnsSession())
+                return CommandResult.Success(new { message = $"{message}（空闲，下次播放生效）", send = store.Send });
+            if (Mp3Playlist.InferKind(_currentPath) == "netease")
+                return CommandResult.Success(new { message = "已记录，下一首生效（当前为网易云解析流）", send = store.Send });
+
+            float pos = engine.Position;
+            string path = _currentPath;
+            string listId = _playingListId;
+            if (!MicBroadcast.PlayTrack(path, store.Volume, store.Mic, pos, null, store.Send))
+                return CommandResult.Fail("invalid source", new { message = "重建播放失败：音频来源无效（原因见 MicBroadcast 日志）" });
+            _currentPath = path;
+            _playingListId = listId;
+            _pausedPath = null;
+            _pausedListId = null;
+            MicBroadcast.TrackFinished = OnTrackFinished;
+            MicBroadcast.SetLocalAudible(store.Local);
+            return CommandResult.Success(new { message, send = store.Send });
         }
 
         /// <summary>
@@ -623,7 +690,7 @@ namespace DT_Tools.WebConsole.Api
             }
             var url = task.Result;
             var store = Mp3Playlist.Get();
-            if (!MicBroadcast.PlayTrack(url.Url, store.Volume, store.Mic, startSeconds, store.NeteaseUserAgent))
+            if (!MicBroadcast.PlayTrack(url.Url, store.Volume, store.Mic, startSeconds, store.NeteaseUserAgent, store.Send))
             {
                 Log.Warn(Tag, $"网易云直链无法播放（{path}）");
                 ContinueAfterFailure(listId, path);
@@ -816,7 +883,7 @@ namespace DT_Tools.WebConsole.Api
             if (Mp3Playlist.InferKind(path) == "netease")
                 return StartNeteaseTrack(listId, path, index, startSeconds);
             var store = Mp3Playlist.Get();
-            if (!MicBroadcast.PlayTrack(path, store.Volume, store.Mic, startSeconds))
+            if (!MicBroadcast.PlayTrack(path, store.Volume, store.Mic, startSeconds, null, store.Send))
                 return CommandResult.Fail("invalid source", new { message = "播放失败：音频来源无效（文件不存在/路径非法，原因见 MicBroadcast 日志）" });
             _currentPath = path;
             _playingListId = listId;
@@ -826,7 +893,9 @@ namespace DT_Tools.WebConsole.Api
             MicBroadcast.SetLocalAudible(store.Local);
             return CommandResult.Success(new
             {
-                message = store.Mic ? "开始播放（语音已连接时混入麦克风，否则仅本地）" : "开始播放（仅本地）",
+                message = store.Mic
+                    ? (store.Send == MicBroadcast.SendVirtual ? "开始播放（虚拟麦克风发送，不依赖真实麦克风）" : "开始播放（语音已连接时混入麦克风，否则仅本地）")
+                    : "开始播放（仅本地）",
                 index,
             });
         }

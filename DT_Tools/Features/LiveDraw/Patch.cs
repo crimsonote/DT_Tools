@@ -196,7 +196,7 @@ namespace DT_Tools.Features.LiveDraw
                 DrawingManager mgr = Managers.Drawing;
                 if (mgr == null) yield break;
 
-                mgr.ClearBoard(); // 0.2.0 改名：清空本地层并广播 C_DRAW_CLEAR
+                mgr.ClearMine(); // 清空自己的层（C_DRAW_CLEAR 不耗令牌），8000 点预算立即回满
                 yield return new WaitForSeconds(0.2f);
                 if (!InDrawPhase()) yield break;
 
@@ -426,7 +426,7 @@ namespace DT_Tools.Features.LiveDraw
                 Managers.Network?.GameServer?.Send(pkt);
                 try
                 {
-                    DrawingMirror.Replace(myId, pkt.Page, removed, newStrokes); // 0.2.0 多一个 page 参数
+                    DrawingMirror.Replace(myId, removed, newStrokes); // 房主迁移后能恢复到当前动画帧
                 }
                 catch (Exception ex)
                 {

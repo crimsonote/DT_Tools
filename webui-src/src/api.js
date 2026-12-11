@@ -113,6 +113,7 @@ export const API = {
   mp3Seek: (position) => post('/api/mp3/seek', { position }),
   mp3Volume: (volume) => post('/api/mp3/volume', { volume }),
   mp3Mic: (enabled) => post('/api/mp3/mic', { enabled }),
+mp3Send: (mode) => post('/api/mp3/send', { mode }),
   mp3Local: (enabled) => post('/api/mp3/local', { enabled }),
   mp3Mode: (mode) => post('/api/mp3/mode', { mode }),
   mp3PlaylistAdd: (path, listId, extra = {}) => post('/api/mp3/playlist/add', { path, listId, ...extra }),

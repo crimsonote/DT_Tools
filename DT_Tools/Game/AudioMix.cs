@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using DT_Tools.Core;
 using UnityEngine;
@@ -316,6 +316,52 @@ namespace DT_Tools.Game
                 buffer.Array[offset] = SoftLimit(buffer.Array[offset] + s * volume);
             }
             head += count;
+            return true;
+        }
+
+        /// <summary>
+        /// 代采模式：把一段音乐 PCM 直接填成一帧麦克风数据（无真实麦克风帧可叠加）。
+        /// </summary>
+        /// <remarks>
+        /// 与 MixInto 共用同一套线性插值与头推进语义，区别是本函数写 frame（覆盖）而不是
+        /// 在已有帧上叠加（+=）——虚拟采集器没有真实麦克风帧，质量由本帧单独决定。
+        /// 播放头必须跟随推送时钟推进（head 为输出侧已推样本数），调用方负责按墙钟
+        /// 控制推送节奏，否则帧率高于 50fps 时音乐会被加速。
+        /// </remarks>
+        /// <param name="samples">单声道音乐 PCM。</param>
+        /// <param name="sampleRate">音乐 PCM 的采样率（Hz）。</param>
+        /// <param name="volume">响度，范围 0 到 1。</param>
+        /// <param name="head">输出侧已推样本数，函数会推进它。</param>
+        /// <param name="frame">要填写的输出帧（长度即本帧样本数）。</param>
+        /// <param name="outputRate">输出采样率（Hz），通常是虚拟麦克风的 48000。</param>
+        /// <returns>音乐仍未播完时为 true；读完（或音量归零）时为 false，剩余样本补零。</returns>
+        internal static bool FillFrame(float[] samples, int sampleRate, float volume,
+            ref int head, float[] frame, int outputRate)
+        {
+            int n = frame.Length;
+            if (samples == null || samples.Length < 2 || volume <= 0f || sampleRate <= 0 || outputRate <= 0)
+            {
+                for (int i = 0; i < n; i++)
+                    frame[i] = 0f;
+                return false;
+            }
+            double ratio = (double)sampleRate / outputRate;
+            for (int i = 0; i < n; i++)
+            {
+                double src = (head + i) * ratio;
+                int i0 = (int)src;
+                if (i0 >= samples.Length - 1)
+                {
+                    head += i;
+                    for (int j = i; j < n; j++)
+                        frame[j] = 0f;
+                    return false;   // 音乐播完（不足一对插值样本）
+                }
+                float frac = (float)(src - i0);
+                float s = samples[i0] + (samples[i0 + 1] - samples[i0]) * frac;
+                frame[i] = SoftLimit(s * volume);
+            }
+            head += n;
             return true;
         }
 

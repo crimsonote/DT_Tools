@@ -12,7 +12,7 @@ namespace DT_Tools.Features.WebTablet
     /// 发言与照片经 WebConsole 发出，协议与游戏内平板相同（见 Game/WebTablet/WebTabletBridge.cs）。
     /// </remarks>
     [PatchFeature(
-        "平板电脑（实验性）：WebUI 新增「平板电脑」应用，左侧聊天、右侧线索；记录阶段切换，支持导出文本或图片、清理，并可在大厅与学级裁判发言。",
+        "平板电脑（实验性）：WebUI 新增「平板电脑」应用，左侧聊天、右侧线索；记录阶段切换，支持导出文本或图片、清理，并可在大厅与学级裁判发言。\n0.2.3 起裁判阶段每人每场只能成功提交 1 张照片，第 2 张起被服务端静默丢弃（界面仍显示成功）。",
         defaultEnabled: false,
         side: FeatureSide.Client,
         Tags = FeatureTag.UiTablet | FeatureTag.UiChat,

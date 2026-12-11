@@ -214,6 +214,7 @@ namespace DT_Tools.WebConsole
             router.Add("POST", "/api/mp3/seek", Api.Mp3Api.HandleSeek);
             router.Add("POST", "/api/mp3/volume", Api.Mp3Api.HandleVolume);
             router.Add("POST", "/api/mp3/mic", Api.Mp3Api.HandleMic);
+            router.Add("POST", "/api/mp3/send", Api.Mp3Api.HandleSend);
             router.Add("POST", "/api/mp3/local", Api.Mp3Api.HandleLocal);
             router.Add("POST", "/api/mp3/mode", Api.Mp3Api.HandleMode);
             router.Add("POST", "/api/mp3/stop", Api.Mp3Api.HandleStop);

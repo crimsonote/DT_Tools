@@ -9,6 +9,7 @@ import IconPlayerTrackPrev from '~icons/tabler/player-track-prev';
 import IconPlayerTrackNext from '~icons/tabler/player-track-next';
 import IconMicrophone from '~icons/tabler/microphone';
 import IconMicrophoneOff from '~icons/tabler/microphone-off';
+import IconBroadcast from '~icons/tabler/broadcast';
 import IconVolume2 from '~icons/tabler/volume-2';
 import IconVolume from '~icons/tabler/volume';
 import IconRepeat from '~icons/tabler/repeat';
@@ -36,7 +37,10 @@ const position = ref(0);
 const duration = ref(0);
 const volume = ref(0.85);
 const mic = ref(true);          // 混入偏好（开关位置，持久化）
-const micActive = ref(false);   // 当前会话是否真的在混入麦克风（语音未连接时偏好为开、此处为假）
+const micActive = ref(false);   // 当前会话是否真的在向全房发送（语音未连接时偏好为开、此处为假）
+const send = ref('mix');        // 发送方式偏好：mix=混入真实麦克风 | virtual=虚拟麦克风代采
+const sendActive = ref('local');// 当前会话实际发送方式：mix | virtual | local
+const voiceReady = ref(false);  // 真实麦克风采集器是否可用（虚拟麦克风不依赖它）
 const local = ref(true);
 const mode = ref('list');
 const lists = ref([]);          // 歌单库概览：[{ id, name, count }]
@@ -71,6 +75,9 @@ async function reload() {
   if (!seeking.value) position.value = j.data?.position || 0;
   mic.value = !!j.data?.mic;
   micActive.value = !!j.data?.micActive;
+  send.value = j.data?.send === 'virtual' ? 'virtual' : 'mix';
+  sendActive.value = j.data?.sendActive || 'local';
+  voiceReady.value = !!j.data?.voiceReady;
   local.value = !!j.data?.local;
   mode.value = j.data?.mode || 'list';
   if (!volumeDragging.value) volume.value = j.data?.volume ?? 0.85;
@@ -138,14 +145,29 @@ function onVolumeCommit(e) {
   act(() => API.mp3Volume(v));
 }
 
-// 开关标签：关=仅本地；开且会话在混入=混入麦克风；开但未混入（语音未连接/空闲）=混入待命
-const micChip = computed(() => (!mic.value ? '仅本地' : micActive.value ? '混入麦克风' : '混入待命'));
+// 开关标签：关=仅本地；开=按发送方式显示（虚拟麦克风不依赖真实设备，恒为在线）
+const micChip = computed(() => {
+  if (!mic.value) return '仅本地';
+  if (send.value === 'virtual') return '虚拟麦克风';
+  return micActive.value ? '混入麦克风' : '混入待命';
+});
 const micTitle = computed(() => {
-  if (!mic.value) return '纯本地播放（点击开启混入麦克风）';
-  if (micActive.value) return '正在混入麦克风发往全房（点击关闭，变为纯本地播放）';
-  return '已开启混入，当前未混入（语音未连接或未在播放）；本地出声不受影响（点击关闭）';
+  if (!mic.value) return '纯本地播放（点击开启向全房发送）';
+  if (send.value === 'virtual') return '正在用虚拟麦克风发送（点击关闭，变为纯本地播放）';
+  return micActive.value
+    ? '正在混入真实麦克风发往全房（点击关闭，变为纯本地播放）'
+    : '已开启发送，但游戏麦克风采集未运行（设备打不开/隐私限制/未连语音）；可切到「虚拟麦克风」（点击关闭）';
 });
 const micToggle = () => act(() => API.mp3Mic(!mic.value), true);
+
+// 发送方式：混入真实麦克风 ↔ 虚拟麦克风代采。播放中切换会从原进度重建会话（管线要重挂）。
+const sendTitle = computed(() => (send.value === 'virtual'
+  ? '当前：虚拟麦克风（音乐直接作为麦克风输入，不依赖系统麦克风）。点击切回混入真实麦克风'
+  : '当前：混入真实麦克风（需要系统麦克风能打开）。点击切换为虚拟麦克风——设备打不开也能播给全房'));
+const sendToggle = () => act(() => API.mp3Send(send.value === 'virtual' ? 'mix' : 'virtual'), true);
+
+// 真实麦克风不可用且仍选混入时提示；虚拟麦克风不受影响
+const voiceWarn = computed(() => mic.value && send.value === 'mix' && !voiceReady.value);
 const localToggle = () => act(() => API.mp3Local(!local.value));
 
 // 播放方式循环切换：列表循环 → 单曲循环 → 随机播放
@@ -525,8 +547,14 @@ onUnmounted(() => {
       <div class="toolbar-left">
         <span class="chip" :class="{ on: phase === 'playing' }">{{ phaseText }}</span>
         <span class="chip" :class="{ on: mic }">{{ micChip }}</span>
+        <span v-if="voiceWarn" class="chip warn" title="游戏麦克风采集未运行（设备打不开/隐私限制/未连语音），混入会退化为仅本地；点「虚拟麦克风」可绕过">语音未就绪</span>
       </div>
       <div class="toolbar-right">
+        <button class="tb-btn" :class="{ on: send === 'virtual' }" :disabled="busy" :title="sendTitle" @click="sendToggle">
+          <IconBroadcast v-if="send === 'virtual'" />
+          <IconMicrophone v-else />
+          {{ send === 'virtual' ? '虚拟麦克风' : '混入麦克风' }}
+        </button>
         <button class="tb-btn" :disabled="busy" :title="modeMeta.title" @click="modeToggle">
           <IconRepeat v-if="mode === 'list'" />
           <IconRepeatOnce v-else-if="mode === 'single'" />
@@ -805,7 +833,7 @@ onUnmounted(() => {
     <div class="foot">
       <span v-if="loadError" class="foot-err">{{ loadError }}</span>
       <template v-else>
-        <span>播放走游戏所在机器：混入麦克风发给全房（需游戏内麦克风未静音、非按键说话），或仅本地出声；语音未连接时自动降级为仅本地。暂停即销毁会话（语音管线还原），播放时从原进度重建；播完按播放方式在所属歌单内连播。</span>
+        <span>播放走游戏所在机器。「混入麦克风」= 真实麦克风 + 音乐一起发；「虚拟麦克风」= 音乐直接顶替麦克风输入（系统麦克风打不开也能发，仅本机可听）。语音未连接时自动降级为仅本地。暂停即销毁会话（语音管线还原），播放时从原进度重建；播完按播放方式在所属歌单内连播。</span>
       </template>
     </div>
   </div>
@@ -827,6 +855,7 @@ onUnmounted(() => {
   border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; white-space: nowrap;
 }
 .chip.on { color: var(--accent-cyan); border-color: var(--accent-cyan-dim); }
+.chip.warn { color: var(--accent-red); border-color: var(--accent-red); }
 
 .tb-btn {
   display: flex; align-items: center; gap: 5px;
@@ -836,6 +865,7 @@ onUnmounted(() => {
 .tb-btn svg { width: 13px; height: 13px; }
 .tb-btn:hover:not(:disabled) { color: var(--text-0); border-color: var(--line-strong); }
 .tb-btn:disabled { opacity: 0.45; cursor: default; }
+.tb-btn.on { color: var(--accent-cyan); border-color: var(--accent-cyan-dim); }
 
 .player { padding: 14px 16px 10px; flex-shrink: 0; border-bottom: 1px solid var(--line); background: var(--surface-1); }
 

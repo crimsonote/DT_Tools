@@ -625,7 +625,7 @@ public sealed class XxxModule { }
 | `/api/dummy/state`、`/api/dummy/characters` | GET | 假人：房间快照、角色目录 |
 | `/api/dummy/create`、`remove`、`remove-all`、`ready`、`pick` | POST | 假人操作（见下） |
 | `/api/mp3/state` | GET | 随身MP3：引擎快照、暂停书签、歌单库、播放上下文 |
-| `/api/mp3/play`、`index`、`next`、`pause`、`resume`、`stop`、`seek`、`volume`、`mic`、`local`、`mode` | POST | 随身MP3 控制（见下） |
+| `/api/mp3/play`、`index`、`next`、`pause`、`resume`、`stop`、`seek`、`volume`、`mic`、`send`、`local`、`mode` | POST | 随身MP3 控制（见下） |
 | `/api/mp3/playlist/add`、`remove`、`move`、`clear` | POST | 曲目管理（均可带 `listId`，缺省为当前歌单） |
 | `/api/mp3/lists/create`、`rename`、`delete`、`select` | POST | 歌单管理（多歌单） |
 | `/api/gamepad/state` | GET | 手柄：功能状态、实时读数、映射表、可选输出 |
@@ -659,8 +659,10 @@ public sealed class XxxModule { }
 - 暂停 = 销毁会话，并记录书签。
 - 恢复 = 按偏移重建会话。这样能还原语音管线。
 - mp3 窗口的 `onClose` 联动 `mp3Stop`。窗口关闭即停播。
-- 状态里的 `mic` / `local` / `volume` 取持久化偏好，空闲时也准确；`micActive` 才是当前会话是否真的在混入麦克风。开关表示用户意图，偏好总是先记录。
+- 状态里的 `mic` / `local` / `volume` 取持久化偏好，空闲时也准确；`micActive` 才是当前会话是否真的在向全房发送。开关表示用户意图，偏好总是先记录。`send` 是发送方式偏好，`sendActive` 是当前会话实际方式（`mix` / `virtual` / `local`），`voiceReady` 反映真实麦克风采集器是否可用（供界面提示）。
 - 混入是可选叠加：随身MP3 的 `micMix=true` 遇到语音未连接或麦克风采集未运行时，本曲降级为纯本地播放，不取消曲目（本地出声不依赖语音系统）。`/mic_music` 与阶段音乐的混入仍是硬要求，不可用即取消。
+- 发送方式 `send`：`mix` = 混入真实麦克风（需要麦克风在录，语音管线走真实采集器）；`virtual` = 虚拟麦克风代采（`Game/MicBroadcast.VirtualMicCapture` 实现 `IMicrophoneCapture`，音乐直接作为麦克风输入，`Microphone.Start` 失败/设备打不开也能发）。代采不依赖 Unity 麦克风，帧由 `UpdateSubscribers` 按墙钟配额推送（20ms/48kHz）；`micMix=false` 时不挂任何采集器。
+- 播放中用 `send` 切换发送方式、或用 `mic` 开启发送时，从原进度重建会话（两种方式挂在不同采集器上，语音管线要重挂）；网易云解析流不重建，下一首生效。切换后当前曲目会短暂断音重载。
 - 多歌单：歌单库在 `mp3/playlist.json`（版本 2）。`lists` 为有序歌单数组，每个歌单有自己的 `items`；同一歌单内按路径去重，不同歌单可含同一首歌。至少保留一个歌单。版本 1（顶层 `items`）首次读取时迁移为「默认歌单」并立即落盘；无法解析的文件备份为 `playlist.json.broken` 后按空库重建。
 - 两个"当前"概念分开：`activeId` 是界面显示的歌单（浏览别的歌单不打断播放）；`playingListId` + `index` 是正在播放的那首所在的歌单与下标，连播、上一首/下一首、暂停恢复都基于它。客户端只有在 `playingListId == activeId` 时才高亮 `index`。
 - 曲目接口的下标都是相对于所属歌单的；拖动排序走 `playlist/move`，松手才提交一次。

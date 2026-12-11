@@ -198,7 +198,9 @@ namespace DT_Tools.Features.SpectatorJoin
 
                 List<GamePlayer> players = __instance.Players.Where(p => !p.IsSpectator).ToList();
                 __instance.AlivePlayers.AddRange(players);
-                foreach (GamePlayer p in players)
+                // 含观战者一起设白：观战者不进 AlivePlayers，但若保留上一局的黑幕颜色，
+                // 本局 SetMasterMind 再抽一个 Dark 就会出现「两个黑幕」（房主观战 + 黑幕抽取相遇时实测）。
+                foreach (GamePlayer p in __instance.Players)
                     p.Color = EPlayerColor.White;
                 if (players.Count > 0)
                 {

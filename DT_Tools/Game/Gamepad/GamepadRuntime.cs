@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Threading;
 using DT_Tools.Core;
@@ -193,6 +193,10 @@ namespace DT_Tools.Game
                     _live = new GamepadLiveState(true, true, mapper.CursorMode, state, state.Buttons, dispatcher.HeldCount);
                     Thread.Sleep(PollMs);
                 }
+            }
+            catch (ThreadAbortException)
+            {
+                Log.Debug(Tag, "手柄输入线程随进程退出中止");
             }
             catch (Exception ex)
             {

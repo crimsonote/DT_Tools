@@ -1,4 +1,5 @@
-using DT_Tools.Core;
+﻿using DT_Tools.Core;
+using DT_Tools.Game;
 using HarmonyLib;
 using Protocol;
 
@@ -29,7 +30,7 @@ namespace DT_Tools.Features.MultiArmoryWeapon
 
             Server.Game.GameRoom room = __instance.Room;
             room.ResultType = EResultType.WhiteWin;          // 0.1.18c Protocol/EResultType.cs:8
-            room.ApplyTeamResults();                          // 0.1.18c Server.Game/GameRoom.cs:725（WhiteWin 分支不设 PrimaryWinnerId）
+            RoomFlow.ApplyTeamResults(room, false, false);   // 0.2.2 两参兼容；白胜不设 PrimaryWinnerId
             Log.Info<MultiArmoryWeaponFeature>($"投票任意黑方胜利：最高票 #{catchId} 为黑方，判白方胜利");
             room.ChangeGameState(EGameState.TotalResult);     // 0.1.18c Server.Game/GameRoom.cs:573
             return false;

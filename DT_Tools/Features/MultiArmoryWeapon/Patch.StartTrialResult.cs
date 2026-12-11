@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DT_Tools.Core;
 using HarmonyLib;
 using Protocol;
@@ -45,7 +45,9 @@ namespace DT_Tools.Features.MultiArmoryWeapon
                 MastermindId = (room.MasterMind?.PublicInfo.PlayerId ?? 0),
                 RemainingExecute = 0,
                 RemainingId = 0,
-                MastermindExecuted = false
+                MastermindExecuted = false,
+                // 0.2.3 起客户端按该字段选处刑场景，缺省 0 会固定同一套演出。
+                ExecuteScene = new global::System.Random().Next(2)
             };
             Log.Info<MultiArmoryWeaponFeature>(
                 $"投票任意黑方胜利：最高票 #{catchId}（黑方）按抓获口径结算演出，本庭绑定凶手 #{__instance.Black?.PublicInfo.PlayerId ?? 0} 仍存活");

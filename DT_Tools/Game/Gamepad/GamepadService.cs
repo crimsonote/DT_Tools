@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using DT_Tools.Core;
 
 namespace DT_Tools.Game
@@ -76,9 +76,9 @@ namespace DT_Tools.Game
         /// <summary>
         /// 停止运行时。
         /// </summary>
-        public static void Stop()
+        public static void Stop(int joinMs = 1000)
         {
-            Runtime.Stop();
+            Runtime.Stop(joinMs);
         }
 
         /// <summary>

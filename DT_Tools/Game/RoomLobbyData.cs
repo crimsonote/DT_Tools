@@ -29,7 +29,7 @@ namespace DT_Tools.Game
         /// 房间码最大字符数。
         /// </summary>
         /// <remarks>
-        /// 原版随机码长度为 7 位（0.2.0 Util.GenerateRandomRoomCode）。
+        /// 原版随机码长度为 7 位（0.1.18c Util.GenerateRandomRoomCode；0.2.0 同名同签名，Cecil 已核对）。
         /// </remarks>
         public const int RoomCodeMaxLength = 7;
 

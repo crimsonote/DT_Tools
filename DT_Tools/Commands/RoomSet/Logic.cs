@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using DT_Tools.Core;
 using DT_Tools.Features.LobbyMaxPlayers;
 using DT_Tools.Game;
@@ -31,13 +32,49 @@ namespace DT_Tools.Commands.RoomSet
         private const int MaxDisplayMembers = 16;
 
         /// <summary>
-        /// 原版房间语言白名单（22 项，与 0.2.0 UI_LobbyScene.ROOM_LANGUAGES 一致）。
+        /// 原版房间语言白名单（0.1.18c UI_LobbyScene.ROOM_LANGUAGES；0.2.0 的 22 项逐字相同，已从其 .cctor 取真值核对）。
         /// </summary>
         internal static readonly string[] Languages =
         {
             "한국어", "English", "日本語", "简体中文", "繁體中文", "Русский", "Français", "Polski", "Deutsch", "ไทย",
             "Português", "Português (Brasil)", "Bahasa Indonesia", "Filipino", "Italiano", "Svenska", "Español",
             "Nederlands", "Türkçe", "Tiếng Việt", "Bahasa Melayu", "Dansk",
+        };
+
+        /// <summary>
+        /// 语言短码（ISO 639 风格），降低 22 项全名的记忆成本。
+        /// </summary>
+        /// <remarks>
+        /// 值与 <see cref="Languages"/> 逐字一致，播放时由 NormalizeLanguage 返回原版字符串；
+        /// 大小写不敏感（zh-TW / ZH-TW 等价）。
+        /// </remarks>
+        private static readonly Dictionary<string, string> LanguageCodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "ko", "한국어" },
+            { "en", "English" },
+            { "ja", "日本語" },
+            { "jp", "日本語" },
+            { "zh", "简体中文" },
+            { "zh-cn", "简体中文" },
+            { "zh-tw", "繁體中文" },
+            { "zh-hant", "繁體中文" },
+            { "ru", "Русский" },
+            { "fr", "Français" },
+            { "pl", "Polski" },
+            { "de", "Deutsch" },
+            { "th", "ไทย" },
+            { "pt", "Português" },
+            { "pt-br", "Português (Brasil)" },
+            { "id", "Bahasa Indonesia" },
+            { "fil", "Filipino" },
+            { "it", "Italiano" },
+            { "sv", "Svenska" },
+            { "es", "Español" },
+            { "nl", "Nederlands" },
+            { "tr", "Türkçe" },
+            { "vi", "Tiếng Việt" },
+            { "ms", "Bahasa Melayu" },
+            { "da", "Dansk" },
         };
 
         /// <summary>
@@ -155,7 +192,7 @@ namespace DT_Tools.Commands.RoomSet
                     if (value == null)
                     {
                         errCode = "invalid value";
-                        errText = "对外可见性只接受 public / private（或 公开 / 私密）。";
+                        errText = "对外可见性只接受 public/pub/p/公开 或 private/pri/私密（也接受 1/0、on/off）。";
                         return false;
                     }
                     normalized = value;
@@ -169,7 +206,7 @@ namespace DT_Tools.Commands.RoomSet
                     if (value == null)
                     {
                         errCode = "invalid value";
-                        errText = "麦克风只接受 on / off（或 开 / 关）。";
+                        errText = "麦克风只接受 on/开/1 或 off/关/0。";
                         return false;
                     }
                     normalized = value;
@@ -183,7 +220,8 @@ namespace DT_Tools.Commands.RoomSet
                     if (value == null)
                     {
                         errCode = "invalid value";
-                        errText = "语言不在原版白名单内。可用值：" + string.Join(" / ", Languages) + " / any。";
+                        errText = "语言不在原版白名单内。可用短码 zh/zh-tw/en/ja/ko/ru/fr/de/es/pt…，或全名（any=任意）。可用值：" +
+                                  string.Join(" / ", Languages) + " / any。";
                         return false;
                     }
                     normalized = value;
@@ -197,7 +235,7 @@ namespace DT_Tools.Commands.RoomSet
                     if (value == null)
                     {
                         errCode = "invalid value";
-                        errText = "地区只接受 KR / JP / CN / HMT / AsiaPacific / America / Europe。";
+                        errText = "地区只接受 KR/JP/CN/HMT/AsiaPacific/America/Europe（短码 kr/jp/cn/hmt/ap/am/eu）。";
                         return false;
                     }
                     normalized = value;
@@ -211,7 +249,7 @@ namespace DT_Tools.Commands.RoomSet
                     if (value == null)
                     {
                         errCode = "invalid value";
-                        errText = "状态只接受 lobby / ingame（或 等待 / 进行中）。";
+                        errText = "状态只接受 lobby/wait/等待 或 ingame/play/进行中。";
                         return false;
                     }
                     normalized = value;
@@ -221,11 +259,21 @@ namespace DT_Tools.Commands.RoomSet
 
                 case "members":
                 {
-                    if (!int.TryParse(rawValue, out int count) ||
-                        count < 1 || count > MaxDisplayMembers)
+                    string text = (rawValue ?? "").Trim();
+                    int count;
+                    if (string.Equals(text, "max", StringComparison.OrdinalIgnoreCase) ||
+                        text == "上限" || text == "满")
+                    {
+                        count = Engine.Enabled<LobbyMaxPlayersFeature>()
+                            ? LobbyMaxPlayersFeature.MaxMembers
+                            : SteamLobbyManager.MaxMembers;
+                        count = Math.Min(count, MaxDisplayMembers);   // 对外显示不超 Steam 容器上限
+                    }
+                    else if (!int.TryParse(text, out count) ||
+                             count < 1 || count > MaxDisplayMembers)
                     {
                         errCode = "invalid value";
-                        errText = $"对外显示人数需要 1–{MaxDisplayMembers} 的整数。";
+                        errText = $"对外显示人数需要 1–{MaxDisplayMembers} 的整数（或 max）。";
                         return false;
                     }
                     string value = count.ToString();
@@ -236,7 +284,7 @@ namespace DT_Tools.Commands.RoomSet
 
                 default:
                     errCode = "usage";
-                    errText = "未知子键。可用：name / code / visibility / mic / lang / region / state / members。";
+                    errText = "未知子键。可用：name(n) / code(c) / visibility(v) / mic(mi) / members(me) / lang(l) / region(r) / state(s)。";
                     return false;
             }
         }
@@ -279,15 +327,34 @@ namespace DT_Tools.Commands.RoomSet
         /// <summary>
         /// 规范化对外可见性。
         /// </summary>
+        /// <remarks>
+        /// 接受 public/pub/p/公开/1/on 与 private/pri/pr/私/私密/0/off；on/off 与布尔数字是
+        /// 为「一个值就能记住」准备的，语义与公开/私密一致。
+        /// </remarks>
         /// <param name="raw">原始输入。</param>
         /// <returns>public 或 private；非法值为 null。</returns>
         private static string NormalizeVisibility(string raw)
         {
-            if (string.Equals(raw, "public", StringComparison.OrdinalIgnoreCase) || raw == "公开")
-                return SteamLobbyManager.LOBBY_VIS_PUBLIC;
-            if (string.Equals(raw, "private", StringComparison.OrdinalIgnoreCase) || raw == "私密")
-                return SteamLobbyManager.LOBBY_VIS_PRIVATE;
-            return null;
+            switch ((raw ?? "").Trim().ToLowerInvariant())
+            {
+                case "public":
+                case "pub":
+                case "p":
+                case "公开":
+                case "1":
+                case "on":
+                    return SteamLobbyManager.LOBBY_VIS_PUBLIC;
+                case "private":
+                case "pri":
+                case "pr":
+                case "私":
+                case "私密":
+                case "0":
+                case "off":
+                    return SteamLobbyManager.LOBBY_VIS_PRIVATE;
+                default:
+                    return null;
+            }
         }
 
         /// <summary>
@@ -297,11 +364,23 @@ namespace DT_Tools.Commands.RoomSet
         /// <returns>on 或 off；非法值为 null。</returns>
         private static string NormalizeMic(string raw)
         {
-            if (string.Equals(raw, "on", StringComparison.OrdinalIgnoreCase) || raw == "开")
-                return "on";
-            if (string.Equals(raw, "off", StringComparison.OrdinalIgnoreCase) || raw == "关")
-                return "off";
-            return null;
+            switch ((raw ?? "").Trim().ToLowerInvariant())
+            {
+                case "on":
+                case "开":
+                case "1":
+                case "true":
+                case "y":
+                    return "on";
+                case "off":
+                case "关":
+                case "0":
+                case "false":
+                case "n":
+                    return "off";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>
@@ -311,47 +390,89 @@ namespace DT_Tools.Commands.RoomSet
         /// <returns>lobby 或 ingame；非法值为 null。</returns>
         private static string NormalizeState(string raw)
         {
-            if (string.Equals(raw, "lobby", StringComparison.OrdinalIgnoreCase) ||
-                raw == "等待" || raw == "等待中")
-                return SteamLobbyManager.LOBBY_STATE_LOBBY;
-            if (string.Equals(raw, "ingame", StringComparison.OrdinalIgnoreCase) ||
-                raw == "进行中")
-                return SteamLobbyManager.LOBBY_STATE_INGAME;
-            return null;
+            switch ((raw ?? "").Trim().ToLowerInvariant())
+            {
+                case "lobby":
+                case "l":
+                case "wait":
+                case "等待":
+                case "等待中":
+                    return SteamLobbyManager.LOBBY_STATE_LOBBY;
+                case "ingame":
+                case "i":
+                case "play":
+                case "进行中":
+                    return SteamLobbyManager.LOBBY_STATE_INGAME;
+                default:
+                    return null;
+            }
         }
 
         /// <summary>
-        /// 规范化语言：白名单内按原样返回，any 归一为原版的 ANY。
+        /// 规范化语言：短码（zh/zh-tw/en…）→ 白名单全名；any/auto/任意 归一为原版的 ANY。
         /// </summary>
         /// <param name="raw">原始输入。</param>
         /// <returns>白名单内的语言名或 ANY；非法值为 null。</returns>
         private static string NormalizeLanguage(string raw)
         {
-            if (string.Equals(raw, "any", StringComparison.OrdinalIgnoreCase) ||
-                raw == "任意" || raw == "任意语言")
+            string text = (raw ?? "").Trim();
+            if (text.Length == 0)
+                return null;
+            if (string.Equals(text, "any", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(text, "auto", StringComparison.OrdinalIgnoreCase) ||
+                text == "任意" || text == "任意语言")
                 return "ANY";
+
+            if (LanguageCodes.TryGetValue(text, out string shortValue))
+                return shortValue;
 
             foreach (string language in Languages)
             {
-                if (string.Equals(language, raw, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(language, text, StringComparison.OrdinalIgnoreCase))
                     return language;
             }
             return null;
         }
 
         /// <summary>
-        /// 规范化地区：按 <c>Define.ERegion</c> 枚举名解析，再转成 Lobby 元数据字符串。
+        /// 规范化地区：短码（ap/am/eu…）优先，再按 <c>Define.ERegion</c> 枚举名解析，最后转成 Lobby 元数据字符串。
         /// </summary>
-        /// <param name="raw">原始输入（枚举名，大小写不敏感）。</param>
+        /// <param name="raw">原始输入（短码或枚举名，大小写不敏感）。</param>
         /// <returns>Lobby 元数据字符串；非法值为 null。</returns>
         private static string NormalizeRegion(string raw)
         {
-            if (!Enum.TryParse(raw, ignoreCase: true, out Define.ERegion region))
+            string text = (raw ?? "").Trim();
+            if (text.Length == 0)
+                return null;
+            if (IsRegionShort(text, "ap", "asia", "asiapacific"))
+                return RegionUtil.ToMetadataString(Define.ERegion.AsiaPacific);
+            if (IsRegionShort(text, "am", "america", "us"))
+                return RegionUtil.ToMetadataString(Define.ERegion.America);
+            if (IsRegionShort(text, "eu", "europe"))
+                return RegionUtil.ToMetadataString(Define.ERegion.Europe);
+
+            if (!Enum.TryParse(text, ignoreCase: true, out Define.ERegion region))
                 return null;
             if (!Enum.IsDefined(typeof(Define.ERegion), region))
                 return null;
 
             return RegionUtil.ToMetadataString(region);
+        }
+
+        /// <summary>
+        /// 判断输入是否命中某个地区短码（大小写不敏感）。
+        /// </summary>
+        /// <param name="text">已去空白的输入。</param>
+        /// <param name="codes">该地区可接受的短码/别名。</param>
+        /// <returns>命中任何一个短码时为 true。</returns>
+        private static bool IsRegionShort(string text, params string[] codes)
+        {
+            foreach (string code in codes)
+            {
+                if (string.Equals(text, code, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
     }
 

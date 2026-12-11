@@ -1,4 +1,4 @@
-using Server.Game;
+﻿using Server.Game;
 
 namespace DT_Tools.Game
 {
@@ -18,6 +18,51 @@ namespace DT_Tools.Game
         {
             Managers.Network.Leave();                              // 0.1.18c NetworkManager.cs:1312
             Managers.Scene.LoadScene(Define.EScene.LobbyScene);    // 0.1.18c SceneManagerEx.cs:9
+        }
+
+        /// <summary>
+        /// 调用 <c>GameRoom.ApplyTeamResults</c>：0.2.2 起签名为
+        /// <c>(bool mastermindVotedOut, bool timeOver)</c>，旧版为 <c>(bool mastermindVotedOut = false)</c>。
+        /// </summary>
+        /// <remarks>
+        /// DT_Tools 仍按旧游戏程序集（<c>libs/</c>）编译，不能直接写两参调用；
+        /// 这里反射按两参查找，运行时以实际加载的 0.2.2 程序集为准，旧版回退单参。
+        /// </remarks>
+        /// <param name="room">当前房间。</param>
+        /// <param name="mastermindVotedOut">黑幕是否被投出（0.2.2 第一参）。</param>
+        /// <param name="timeOver">是否时间耗尽（0.2.2 第二参）。</param>
+        public static void ApplyTeamResults(GameRoom room, bool mastermindVotedOut, bool timeOver)
+        {
+            if (room == null)
+                return;
+
+            var two = typeof(GameRoom).GetMethod(
+                "ApplyTeamResults",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+                null,
+                new[] { typeof(bool), typeof(bool) },
+                null);
+            if (two != null)
+            {
+                two.Invoke(room, new object[] { mastermindVotedOut, timeOver });
+                return;
+            }
+
+            // 0.2.2 之前是单参版本。必须同样走反射 —— 编译期引用会让 JIT 在编译本方法时
+            // 解析那个 call，目标不存在就抛 MissingMethodException（即使这行执行不到）。
+            var one = typeof(GameRoom).GetMethod(
+                "ApplyTeamResults",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+                null,
+                new[] { typeof(bool) },
+                null);
+            if (one != null)
+            {
+                one.Invoke(room, new object[] { mastermindVotedOut });
+                return;
+            }
+
+            throw new System.MissingMethodException("GameRoom.ApplyTeamResults");
         }
 
         /// <summary>

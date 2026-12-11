@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using DT_Tools.Core;
@@ -43,6 +43,15 @@ namespace DT_Tools.WebConsole.Api
             public float Volume = 0.85f;
             public bool Mic = true;
             public bool Local = true;
+
+            /// <summary>
+            /// 发送方式：mix=混入真实麦克风（需要麦克风在录）| virtual=虚拟麦克风代采（不依赖真实麦克风）。
+            /// </summary>
+            /// <remarks>
+            /// 不是 [Config] 体系（AGENTS.md §9 约束 5 的零字符串约定只管生成 .cfg 的配置），
+            /// 与 Mic/Local 同属随身MP3 的播放偏好，存歌单库 JSON。
+            /// </remarks>
+            public string Send = "mix";
 
             /// <summary>
             /// 播放方式：list=列表循环（默认）| single=单曲循环（重播当前）| random=随机播放。

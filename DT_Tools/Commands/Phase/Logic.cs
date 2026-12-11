@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using DT_Tools.Commands;
 using DT_Tools.Game;
 using DT_Tools.Features.DetectivePhaseFix;
@@ -233,7 +233,7 @@ namespace DT_Tools.Commands.Phase
                 ? (room.MasterMind?.PublicInfo.PlayerId ?? 0)
                 : 0;
 
-            room.ApplyTeamResults();
+            RoomFlow.ApplyTeamResults(room, false, false);   // 0.2.2 两参兼容；end_game 暂保持原行为
 
             if (result == EResultType.BlackWin)
             {
