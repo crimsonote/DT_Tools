@@ -6,11 +6,18 @@ namespace DT_Tools.Features.TabletQol
 {
     /// <summary>
     /// ① 滚动条：给平板列表挂滚动条（重复调用安全）。两个挂点：
-    /// 1. Init() 的 Postfix：两个 ScrollRect（_chatScroll、ClueSrollRect）都在这里取到，最早可用时机（UI_GameTablet.cs:815 Init）。
-    /// 2. Section setter 的 Postfix：每次切页签（含 Clear 后的 StartSection）都重跑，因为列表内容与可滚动轴是后来才变的（同一 ClueSrollRect 会议阶段有条、调查阶段没条）（UI_GameTablet.cs:411 Section setter）。
-    /// 取法：ClueSrollRect 为公开属性（UI_GameTablet.cs:501）；_chatScroll 为私有字段（:219），用 Traverse。
-    /// 行号口径：以上行号均为 0.1.18c 拆分源码（已核对）；定方法以方法名为准。
+    /// 1. <c>Init()</c> 的 Postfix：三个 ScrollRect（<c>_photoScroll</c>、<c>ClueSrollRect</c>）
+    ///    都在这里取到，最早可用时机。
+    /// 2. <c>Section</c> setter 的 Postfix：每次切页签都重跑，因为列表内容与可滚动轴是后来才变的
+    ///    （同一 ClueSrollRect 会议阶段有条、调查阶段没条）。
     /// </summary>
+    /// <remarks>
+    /// 0.2.0 口径：平板的聊天页与 <c>_chatScroll</c> 已随聊天 UI 重构删除（全局聊天移到
+    /// UI_TrialChat 覆盖条，UI_GameTablet 的 GameObjects 里已无 Chat 相关项），
+    /// 现存的滚动列表是「照片」<c>_photoScroll</c>（0.2.0 Assembly-CSharp.decompiled.cs:65494，
+    /// 由 GetObject(80) 取到，:66635）与「线索」<c>ClueSrollRect</c>（公开属性，:66099）。
+    /// 故原「聊天列表」开关改为「照片列表」。
+    /// </remarks>
     [HarmonyPatch(typeof(UI_GameTablet), nameof(UI_GameTablet.Init))]
     internal static class PatchTabletQolScrollbar
     {
@@ -33,10 +40,11 @@ namespace DT_Tools.Features.TabletQol
             if (tablet == null || !TabletQolFeature.Scrollbar)
                 return;
 
-            if (TabletQolFeature.ScrollbarChat)
+            if (TabletQolFeature.ScrollbarPhoto)
             {
-                ScrollRect chat = Traverse.Create(tablet).Field("_chatScroll").GetValue<ScrollRect>();
-                TabletQolScrollbar.Attach(chat, "聊天", reason);
+                // 私有字段，按名定位（0.2.0 UI_GameTablet.cs:65494）
+                ScrollRect photo = Traverse.Create(tablet).Field("_photoScroll").GetValue<ScrollRect>();
+                TabletQolScrollbar.Attach(photo, "照片", reason);
             }
 
             if (TabletQolFeature.ScrollbarClue)

@@ -28,6 +28,18 @@ namespace DT_Tools.Features.BlackKillNotify
         /// </summary>
         private const int ChatDeviceFreeState = 0;
 
+        /// <summary>0.2.0 的秘密频道广播：只发给黑/暗阵营（等价旧 <c>Replicator.Secrets</c>）。</summary>
+        private static void SendToSecretSide(Server.Game.GameRoom room, S_CHAT_MESSAGE packet)
+        {
+            if (room == null) return;
+            foreach (var p in room.Players)
+            {
+                if (p == null || p.IsDummy || !p.IsAlive) continue;
+                if (p.Color == EPlayerColor.Black || p.Color == EPlayerColor.Dark)
+                    p.Session?.Send(packet);
+            }
+        }
+
         private static bool _hasRemain;
 
         private static int _lastRemain;
@@ -76,11 +88,6 @@ namespace DT_Tools.Features.BlackKillNotify
                     Log.Debug<BlackKillNotifyFeature>("击杀目标记录过期或缺失，放弃通报");
                     return;
                 }
-                if (Managers.Voice == null || !Managers.Voice.IsSecretChatReady)
-                {
-                    Log.Debug<BlackKillNotifyFeature>("秘密通话冷却中，跳过（7 秒内连杀的第二条被原版冷却拦下）");
-                    return;
-                }
                 if (Managers.Network == null || Managers.Network.GameServer == null)
                     return;
 
@@ -99,7 +106,13 @@ namespace DT_Tools.Features.BlackKillNotify
                 // → 发送（SendSecretChatMessage 含客户端冷却记账与自身回声抑制）
                 // → 释放（原版关闭打字机界面同款包）。
                 Managers.Network.GameServer.Send(new C_INTERACT_CHATDEVICE { DeviceId = device.ID });
-                Managers.Voice.SendSecretChatMessage(device.ID, message);
+                // 0.2.0 删了 SendSecretChatMessage：秘密频道统一走 C_CHAT_MESSAGE(SecretChat)，房主 RelayRadio 转发。
+                Managers.Network.GameServer.Send(new C_CHAT_MESSAGE
+                {
+                    Type = EChatType.SecretChat,
+                    Text = message,
+                    DeviceId = device.ID
+                });
                 Managers.Network.GameServer.Send(new C_HANDLE_CHATDEVICE { DeviceId = device.ID });
                 Log.Info<BlackKillNotifyFeature>(
                     $"击杀通报已发送 device={device.ID} victimPid={_killTargetPid} remain={remain} len={message.Length}");
@@ -152,11 +165,11 @@ namespace DT_Tools.Features.BlackKillNotify
                     PlayerId = 0,
                     DeviceId = NearestChatDeviceTo(victim),
                     Time = time,
-                    IsDead = false,
-                    Seq = room.NextSecretChatSeq()
+                    IsDead = false
                 };
-                room.RecordSecretChat(packet);
-                Server.Game.Replicator.Secrets(packet);
+                // 0.2.0 没有 NextSecretChatSeq/RecordSecretChat/Replicator.Secrets；
+                // 秘密频道的等价实现是「只发给黑/暗阵营」（RelayRadio 同口径）。
+                SendToSecretSide(room, packet);
                 Log.Info<BlackKillNotifyFeature>(
                     $"房主击杀通报已直发 killer pid={killer.PublicInfo.PlayerId} victim pid={victim.PublicInfo.PlayerId}"
                     + $" device={packet.DeviceId} remain={killer.RemainKill} len={message.Length}");
