@@ -8,7 +8,7 @@
 
 > [!WARNING]
 > 自游戏 [**0.1.10**](https://store.steampowered.com/news/app/3088400/view/696523089338434233) 起，官方会对非免费角色与表情的使用做数据收集。  
-> 本项目仅供学习与技术交流，请遵守 [GPL-3.0](LICENSE) 许可证。  
+> 本项目仅供学习与技术交流，请遵守 [AGPL-3.0](LICENSE) 许可证。  
 > 使用此插件所引发的纠纷或游戏状态异常等相关后果由使用者自行处理。
 
 ---
@@ -45,12 +45,13 @@
 ```text
 Deadly Trick/BepInEx/plugins/DT_Tools/
 ├── DT_Tools.dll          # 或构建产物实际文件名
-└── WEBUI/                # Web 控制台静态页（与 dll 同级）
-    ├── index.html
-    ├── login.html
+└── WebUI/                # Web 控制台静态页（与 dll 同级）
+    ├── assets/
     ├── css/
     ├── favicon/
-    └── js/
+    ├── js/
+    ├── index.html
+    └── login.html
 ```
 
 首次启动后生成用户数据：
@@ -59,11 +60,8 @@ Deadly Trick/BepInEx/plugins/DT_Tools/
 Deadly Trick/BepInEx/config/DT_Tools/
 ├── DT_Tools.cfg          # 插件配置
 ├── mp3/playlist.json     # 随身 MP3 歌单
-└── photos/               # 默认照片目录（可在功能配置里改）
+└── gamepad/mapping.json  # 手柄按键映射
 ```
-
-> [!NOTE]
-> 2.0.0.0 起不兼容旧版配置。旧的 `BepInEx/config/DT_Tools.cfg` 与 `DT_Tools_Mp3Playlist.json` 不再读取，可以删除。
 
 按需开启功能即可。
 
@@ -118,9 +116,7 @@ https://github.com/Yume-Hatsuyuki/DT_Tools/blob/main/README.md
 
 ### 4. MCP 接入 AI（可选）
 
-手动下载下列文档并提交给支持 MCP 的 AI：
-- `.github/skills/MCP/MCP.md`
-- `.github/skills/MCP/SKILL.md`
+让 AI 自己读代码里的 MCP 实现。
 
 ---
 

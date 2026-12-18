@@ -1,22 +1,21 @@
+# 作用：按项目文件版本校验 tag 与 main 历史后构建并创建 GitHub Release；不负责维护版本号、不推送代码。
 name: Release
 
-# 1) 推送 v*.*.* tag → 编译并发布
-# 2) Actions 手动 Run workflow，填入 tag（可基于当前 main 新建 tag）
 on:
   push:
     tags:
-      - 'v*.*.*'
+      # tag 过滤不支持表达式，具体版本在作业内按项目文件版本校验。
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: '版本号（例如 v*.*.*，也支持 v*.*.*.*）'
+        description: '版本号（例如 v0.2.0.1）'
         required: true
         type: string
 
 permissions:
   contents: write
 
-# 同一 tag 重复触发时取消旧运行，避免重复发布
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: true
@@ -26,17 +25,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: 检出代码
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      # 表达式一律经 env 传入 shell，避免把 inputs / ref 名直接拼进脚本（注入风险）
-      - name: 校验发布来源分支
+      - name: 校验 tag 与来源分支
+        id: verify
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -45,80 +45,53 @@ jobs:
               echo "::error::手动发布必须在 main 上触发，当前分支是「$REF_NAME」。"
               exit 1
             fi
-          else
-            git fetch origin main
-            if ! git merge-base --is-ancestor "$SHA" origin/main; then
-              echo "::error::tag（$REF_NAME）不在 main 历史中，已阻止发布。"
-              exit 1
-            fi
-          fi
-
-      - name: 确定版本号
-        id: ver
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             TAG="$INPUT_TAG"
           else
-            TAG="${GITHUB_REF#refs/tags/}"
+            TAG="$REF_NAME"
           fi
-          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?) ]]; then
-            echo "::error::tag 须以 vMAJOR.MINOR.PATCH[.BUILD] 开头（例如 v1.0.0 或 v1.0.0.1），当前为「$TAG」"
+          VERSION="$(grep -oP '(?<=<Version>)[^<]+' src/DT_Tools.csproj | head -n 1 || true)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::项目文件缺少 Version 属性。"
             exit 1
           fi
-          # 编译用的版本号必须是纯数字（BepInEx / System.Version 不支持后缀），
-          # 只取匹配到的 v数字.数字.数字(.数字)? 前缀，后面不管跟什么（-c2 / _b2 / 中文 / 空格等）一律丢弃。
-          ASSEMBLY_VERSION="${BASH_REMATCH[1]}"
+          EXPECTED="v$VERSION"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag 必须是 v 加四段纯数字，当前为「$TAG」。"
+            exit 1
+          fi
+          if [ "$TAG" != "$EXPECTED" ]; then
+            echo "::error::tag「$TAG」与项目文件版本「$EXPECTED」不一致。"
+            exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::发布提交 $SHA 不在 main 历史中，已阻止发布。"
+            exit 1
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$ASSEMBLY_VERSION" >> "$GITHUB_OUTPUT"
 
-      # 显式安装并固定 Node 版本（与本地开发环境 Node 24 保持一致）
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-          cache: npm
-          # setup-node v5 起默认启用 package-manager 缓存，与上方 cache: npm 冲突，显式关闭
-          package-manager-cache: false
-          cache-dependency-path: webui-src/package-lock.json
-
-      # 先于 dotnet build 构建前端：产物写入 DT_Tools/WebUI，
-      # 保证 csproj 里 <None Include="WebUI/**"> 在求值时就能看到这些文件。
-      - name: Build WebUI
-        working-directory: webui-src
-        run: |
-          npm ci
-          npm run build
-
-      # 版本以仓库根目录 global.json 为唯一来源（rollForward=disable，必须精确匹配）。
-      # 注意不要再同时写 dotnet-version，否则两个版本都会被安装。
-      - name: Setup .NET
+      - name: 配置 .NET
         uses: actions/setup-dotnet@v5
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
         with:
-          global-json-file: global.json
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
 
-      - name: Restore
-        run: dotnet restore DT_Tools/DT_Tools.csproj
-
-      # 前端已在上面显式构建，跳过 csproj 内的 BuildWebUI，避免重复执行 npm
-      - name: Build
-        run: |
-          dotnet build DT_Tools/DT_Tools.csproj -c Release --no-restore \
-            -p:Version=${{ steps.ver.outputs.version }} \
-            -p:SkipWebUIBuild=true
+      - name: 构建
+        run: dotnet build src/DT_Tools.csproj -c Release
 
       - name: 打包发布文件
         id: package
         shell: bash
         env:
-          TAG: ${{ steps.ver.outputs.tag }}
+          TAG: ${{ steps.verify.outputs.tag }}
         run: |
           set -euo pipefail
-          OUT_DIR="DT_Tools/bin/Release/netstandard2.1"
-          # 用户解压到 BepInEx/plugins/ 后得到 plugins/DT_Tools/{dll,WebUI,README...}
+          OUT_DIR="src/bin/Release/netstandard2.1"
+          # 用户解压到 BepInEx/plugins/ 后得到 plugins/DT_Tools/{dll,WebUI,README,images...}
           STAGE="stage/DT_Tools"
           mkdir -p "$STAGE"
 
@@ -129,8 +102,7 @@ jobs:
           fi
           cp "$DLL_PATH" "$STAGE/DT_Tools.dll"
 
-          # 随主程序集一并发布"信息类"伴生文件：.pdb 调试符号（报 bug 定位行号）、
-          # .deps.json 依赖清单、.xml 文档注释。均非运行必需，缺失只提示、不阻断发布。
+          # 随主程序集发布信息类伴生文件：.pdb 定位行号、.deps.json 依赖清单、.xml 文档注释。
           for ext in pdb deps.json xml; do
             SRC_FILE="${DLL_PATH%.dll}.${ext}"
             if [ -f "$SRC_FILE" ]; then
@@ -141,15 +113,12 @@ jobs:
             fi
           done
 
-          # Linux 区分大小写：csproj 输出的目录名是 WebUI（不是 WEBUI）
           if [ ! -f "$OUT_DIR/WebUI/js/app.js" ]; then
-            echo "::error::输出目录缺少 WebUI/js/app.js（检查前端构建与 csproj CopyToOutputDirectory）"
+            echo "::error::输出目录缺少 WebUI/js/app.js（检查前端构建与 csproj 复制目标）"
             exit 1
           fi
-          cp -a "$OUT_DIR/WebUI" "$STAGE/"
+          cp -a "$OUT_DIR/WebUI" "$STAGE/WebUI"
 
-          # 发布包必带文件：缺失时直接失败，而不是静默跳过
-          # （FEATURES.md 已删除，曾因 `|| true` 长期未被发现）
           for f in README.md LICENSE; do
             if [ ! -f "$f" ]; then
               echo "::error::缺少发布必需文件：$f"
@@ -158,27 +127,24 @@ jobs:
             cp "$f" "$STAGE/"
           done
 
-          # README 引用 images/ 下的截图与二维码；不随包发布则包内 README 图片失效
+          # README 引用 images/ 下的截图与二维码，不随包发布会导致图片失效
           if [ ! -d images ]; then
             echo "::error::缺少 images/ 目录（README 引用了其中的图片）"
             exit 1
           fi
-          cp -a images "$STAGE/"
+          cp -a images "$STAGE/images"
 
           ZIP_NAME="DT_Tools-${TAG}.zip"
           (cd stage && zip -r "../$ZIP_NAME" DT_Tools)
-
           echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
           echo "Packed layout:"
-          unzip -l "$ZIP_NAME" | head -40
+          unzip -l "$ZIP_NAME" | head -60
 
-      - name: 创建 / 更新 GitHub Release
+      - name: 创建 GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          # 手动触发且 tag 尚不存在时，让新 tag 落在被构建的那个提交上
+          tag_name: ${{ steps.verify.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: DT_Tools ${{ steps.ver.outputs.tag }}
+          name: DT_Tools ${{ steps.verify.outputs.tag }}
           generate_release_notes: true
-          files: |
-            ${{ steps.package.outputs.zip_name }}
+          files: ${{ steps.package.outputs.zip_name }}

@@ -1,16 +1,4 @@
-# Node.js 依赖
-webui-src/node_modules/
-
-# Visual Studio 用户配置/临时目录
-DT_Tools/.vs/
-
-# .NET 编译输出和中间文件
-DT_Tools/bin/
-DT_Tools/obj/
-
-# Node.js 的构建产物
-DT_Tools/WebUI/
-
-# 开发期工具的构建产物
-tools/**/bin/
-tools/**/obj/
+src/bin/
+src/obj/
+src/WebUI/
+webui/node_modules/
