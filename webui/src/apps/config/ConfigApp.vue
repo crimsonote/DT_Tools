@@ -20,6 +20,8 @@ import IconChevronUp from '~icons/tabler/chevron-up';
 
 const tagCatalog = ref([]);
 const activeTags = ref([]);
+// 反选：命中的段会被隐藏。与 activeTags 同属标签筛选，三态由 toggleTag 维护。
+const excludedTags = ref([]);
 
 const sections = ref([]);
 const query = ref('');
@@ -149,25 +151,36 @@ onBeforeUnmount(() => {
 });
 
 const visibleTagGroups = computed(() => tagGroups.value
-  .map(g => ({ key: g.key, name: g.name, tags: g.tags.filter(tag => (tagCounts.value.get(tag.key) || 0) > 0 || activeTags.value.includes(tag.key)) }))
+  .map(g => ({ key: g.key, name: g.name, tags: g.tags.filter(tag => (tagCounts.value.get(tag.key) || 0) > 0 || activeTags.value.includes(tag.key) || excludedTags.value.includes(tag.key)) }))
   .filter(g => g.tags.length > 0));
 
-const hasActiveFilter = computed(() => activeTags.value.length > 0 || !!statusFilter.value || !!sideFilter.value);
+const hasActiveFilter = computed(() => activeTags.value.length > 0 || excludedTags.value.length > 0 || !!statusFilter.value || !!sideFilter.value);
 
 const filterSummary = computed(() => {
   const parts = [];
   if (statusFilter.value) parts.push(t(statusFilter.value === 'on' ? 'config.tags.on' : 'config.tags.off'));
   if (sideFilter.value) parts.push(sideLabel(sideFilter.value));
   for (const k of activeTags.value) parts.push(tagLabel(k));
+  for (const k of excludedTags.value) parts.push('−' + tagLabel(k));
   return parts.length ? t('config.tags.filtered', { list: parts.join(' · ') }) : t('config.tags.none');
 });
 
+/**
+ * 标签三态：未选 → 关注（蓝）→ 排除（红/划线）→ 取消。
+ * 排除优先于关注：段命中任一排除标签即隐藏。
+ */
 function toggleTag(key) {
   const i = activeTags.value.indexOf(key);
-  if (i === -1) activeTags.value.push(key);
-  else activeTags.value.splice(i, 1);
+  if (i === -1) {
+    const j = excludedTags.value.indexOf(key);
+    if (j === -1) activeTags.value.push(key);
+    else excludedTags.value.splice(j, 1);
+  } else {
+    activeTags.value.splice(i, 1);
+    excludedTags.value.push(key);
+  }
 }
-function clearFilters() { activeTags.value = []; statusFilter.value = null; sideFilter.value = null; }
+function clearFilters() { activeTags.value = []; excludedTags.value = []; statusFilter.value = null; sideFilter.value = null; }
 
 const statusFilter = ref(null);
 const statusCounts = computed(() => {
@@ -241,8 +254,10 @@ function toSectionTile(s) {
 }
 
 function matchTags(s) {
+  const tags = s.tags || [];
+  if (tags.some(tag => excludedTags.value.includes(tag))) return false;
   if (!activeTags.value.length) return true;
-  return (s.tags || []).some(tag => activeTags.value.includes(tag));
+  return tags.some(tag => activeTags.value.includes(tag));
 }
 
 function matchSection(s, q) {
@@ -351,7 +366,7 @@ onUnmounted(stopAutoRefresh);
         <div class="tag-chips">
           <button v-for="tag in g.tags" :key="tag.key"
                   class="tag-chip"
-                  :class="{ on: activeTags.includes(tag.key) }"
+                  :class="{ on: activeTags.includes(tag.key), exclude: excludedTags.includes(tag.key) }"
                   :title="tagTitle(tag)"
                   @click="toggleTag(tag.key)">
             {{ tagLabel(tag.key) }}<em v-if="tagCounts.get(tag.key)">{{ tagCounts.get(tag.key) }}</em>
@@ -359,8 +374,8 @@ onUnmounted(stopAutoRefresh);
         </div>
       </div>
       <div class="tag-tools">
-        <span v-if="activeTags.length > 1" class="tag-hint">{{ t('config.tags.multiHint') }}</span>
-        <button v-if="activeTags.length || statusFilter || sideFilter" class="tag-clear" @click="clearFilters">{{ t('config.tags.clear') }}</button>
+        <span v-if="activeTags.length + excludedTags.length > 1" class="tag-hint">{{ t('config.tags.multiHint') }}</span>
+        <button v-if="activeTags.length || excludedTags.length || statusFilter || sideFilter" class="tag-clear" @click="clearFilters">{{ t('config.tags.clear') }}</button>
       </div>
     </div>
     <div v-if="tagBarCollapsed" class="tag-collapsed">
@@ -524,6 +539,7 @@ onUnmounted(stopAutoRefresh);
 }
 .tag-chip:hover { color: var(--text-0); border-color: var(--line-strong); }
 .tag-chip.on { color: var(--accent-cyan); border-color: var(--accent-cyan-dim); }
+.tag-chip.exclude { color: #e05555; border-color: #e05555; text-decoration: line-through; opacity: .9; }
 .tag-chip em { font-style: normal; font-size: 10px; color: var(--text-2); margin-left: 5px; }
 .tag-tools { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 12px; min-height: 18px; }
 .tag-hint { font-size: 11px; color: var(--text-2); }
