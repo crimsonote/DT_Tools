@@ -14,6 +14,9 @@ namespace DT_Tools.Features.ForceRinPick
         [Config("聊天指令前缀（默认 !force）。", Min = 1, Max = 16)]
         public static string CommandPrefix = "!force";
 
+        [Config("启用聊天指令入口。关闭后只能在 WebUI / 控制台使用 force_pick 命令。")]
+        public static bool ChatCommandEnabled = true;
+
         [Config("指令省略角色时使用的默认角色名（原版名为 Madeline/Rin/Luna/Jeremy/Hasung/Kaho/Miyuki/Liliana/Seol/Louis/Soi/Noel/Lian，也可用中文名或角色 ID）。")]
         public static string DefaultCharacter = "Rin";
     }

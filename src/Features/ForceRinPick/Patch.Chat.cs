@@ -89,6 +89,8 @@ namespace DT_Tools.Features.ForceRinPick
             {
                 if (!Engine.Enabled<ForceRinPickFeature>())
                     return true;
+                if (!ForceRinPickFeature.ChatCommandEnabled)
+                    return true;
 
                 if (!(packet?.Pkt is C_CHAT_MESSAGE msg))
                     return true;
