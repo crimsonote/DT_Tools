@@ -16,6 +16,7 @@ namespace DT_Tools.Core.Attributes
             { "玩法", "game" },
             { "系统", "sys" },
             { "外设", "peripheral" },
+            { "外部程序", "external" },
         };
 
         public sealed class Entry

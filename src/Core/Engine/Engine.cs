@@ -185,6 +185,18 @@ namespace DT_Tools.Core
             FeatureLoader.WireLifecycle(module.Type, module.Section, enabled);
         }
 
+        /// <summary>登记外部模组的配置段元数据（由 ExternalConfig API 调用）。</summary>
+        internal static void RegisterExternalSection(
+            string section, FeatureTag tag, FeatureSide side, string group)
+        {
+            if (string.IsNullOrEmpty(section))
+                return;
+            SectionTags[section] = tag;
+            SectionSides[section] = side;
+            if (!string.IsNullOrEmpty(group))
+                SectionGroups[section] = group;
+        }
+
         private static ConfigEntry<bool> BindSection(
             ConfigFile config, Type owner, string section,
             string description, bool defaultEnabled, FeatureSide side, string author)

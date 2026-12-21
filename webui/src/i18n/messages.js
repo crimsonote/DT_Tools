@@ -135,6 +135,7 @@ const ROWS = {
   'tag.group.game': ['玩法', '玩法', 'Gameplay', 'Jugabilidad', 'Gameplay', 'ゲームプレイ', '게임플레이', 'Jogabilidade', 'Геймплей'],
   'tag.group.sys': ['系统', '系統', 'System', 'Sistema', 'Système', 'システム', '시스템', 'Sistema', 'Система'],
   'tag.group.peripheral': ['外设', '外設', 'Peripherals', 'Periféricos', 'Périphériques', '周辺機器', '주변기기', 'Periféricos', 'Периферия'],
+  'tag.group.external': ['外部程序', '外部程式', 'External', 'Externo', 'Externe', '外部プログラム', '외부 프로그램', 'Externo', 'Внешние'],
 
   'tag.label.PlayerMove': ['移动与位置', '移動與位置', 'Movement & position', 'Movimiento y posición', 'Déplacement et position', '移動と位置', '이동과 위치', 'Movimento e posição', 'Движение и положение'],
   'tag.label.PlayerCombat': ['攻击与近战', '攻擊與近戰', 'Attack & melee', 'Ataque y cuerpo a cuerpo', 'Attaque et mêlée', '攻撃と近接', '공격과 근접', 'Ataque e corpo a corpo', 'Атака и ближний бой'],
