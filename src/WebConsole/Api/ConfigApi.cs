@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using System.Net;
 using System.Text;
+using DT_Tools.Api;
 using DT_Tools.Core;
 using DT_Tools.Core.Attributes;
 
@@ -59,7 +60,7 @@ namespace DT_Tools.WebConsole.Api
 
         public static void HandleSave(HttpListenerContext ctx)
         {
-            ConfigService.Save(Engine.Config);
+            ExternalRegistry.SaveIsolated(Engine.Config);
             HttpServer.WriteJson(ctx.Response, new { ok = true });
         }
 
@@ -115,7 +116,7 @@ namespace DT_Tools.WebConsole.Api
 
         public static void HandleExport(HttpListenerContext ctx)
         {
-            string cfg = ConfigService.ExportCfg(Engine.Config);
+            string cfg = ExternalRegistry.Isolated(() => ConfigService.ExportCfg(Engine.Config));
             var resp = ctx.Response;
             var bytes = Encoding.UTF8.GetBytes(cfg);
             resp.StatusCode = 200;

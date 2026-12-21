@@ -153,5 +153,72 @@ namespace DT_Tools.Api
             Engine.RegisterExternalSection(
                 section, tag, FeatureSide.Both, ExternalTagAllocator.ExternalGroup);
         }
+
+        /// <summary>保存配置时把外部条目临时摘出，避免写进 DT_Tools.cfg。</summary>
+        internal static void SaveIsolated(ConfigFile config)
+        {
+            var detached = DetachAll();
+            try
+            {
+                config.Save();
+            }
+            finally
+            {
+                Reattach(detached);
+            }
+        }
+
+        /// <summary>在摘除外部条目的状态下执行一段读取（导出用）。</summary>
+        internal static T Isolated<T>(Func<T> action)
+        {
+            var detached = DetachAll();
+            try
+            {
+                return action();
+            }
+            finally
+            {
+                Reattach(detached);
+            }
+        }
+
+        private static List<KeyValuePair<ConfigDefinition, ConfigEntryBase>> DetachAll()
+        {
+            var entries = ConfigEntriesAccess.Of(Engine.Config);
+            if (entries == null)
+                return null;
+
+            List<KeyValuePair<ConfigDefinition, ConfigEntryBase>> detached = null;
+            lock (Gate)
+            {
+                var owned = entries.Keys
+                    .Where(definition => SectionOwners.ContainsKey(definition.Section))
+                    .ToList();
+                foreach (var definition in owned)
+                {
+                    detached ??= new List<KeyValuePair<ConfigDefinition, ConfigEntryBase>>();
+                    detached.Add(new KeyValuePair<ConfigDefinition, ConfigEntryBase>(
+                        definition, entries[definition]));
+                    entries.Remove(definition);
+                }
+            }
+            return detached;
+        }
+
+        private static void Reattach(List<KeyValuePair<ConfigDefinition, ConfigEntryBase>> detached)
+        {
+            if (detached == null)
+                return;
+
+            var entries = ConfigEntriesAccess.Of(Engine.Config);
+            if (entries == null)
+                return;
+
+            lock (Gate)
+            {
+                foreach (var pair in detached)
+                    entries[pair.Key] = pair.Value;
+            }
+        }
     }
 }
