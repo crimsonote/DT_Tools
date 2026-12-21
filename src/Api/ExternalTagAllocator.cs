@@ -111,7 +111,7 @@ namespace DT_Tools.Api
 
             // 字段是 static readonly；Mono 下反射赋值可行，与外部模组此前的做法一致。
             entriesField.SetValue(null, grown);
-            allBitsField?.SetValue(null, FeatureTagCatalog.AllBits | (ulong)tag);
+            allBitsField?.SetValue(null, FeatureTagCatalog.AllBits | _allocated);
         }
     }
 }
