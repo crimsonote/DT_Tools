@@ -8,13 +8,17 @@ namespace DT_Tools.Game
     /// 聊天文本的宽度估算与折行。中文/全角按 2 格、ASCII 按 1 格，富文本标签不计宽。
     /// </summary>
     /// <remarks>
-    /// 游戏聊天条目最多显示 3 行，超宽会被 TMP 直接截断。命令输出在写入日志/回包前统一经过
+    /// 新版本聊天条目最多显示 2 行，超宽会被 TMP 直接截断；发信机（DeviceChat）沿用 1.x 的 3 行口径，
+    /// 需要时调用方显式传 <c>maxLines: 3</c>。命令输出在写入日志/回包前统一经过
     /// <see cref="Wrap"/>，避免半行被吃掉。标签按整体复制，不在标签内部断开。
     /// </remarks>
     public static class ChatText
     {
         public const int DefaultMaxWidth = 50;
-        public const int DefaultMaxLines = 3;
+        public const int DefaultMaxLines = 2;
+
+        /// <summary>发信机频道沿用的行数上限（1.x 口径）。</summary>
+        public const int DeviceChatMaxLines = 3;
 
         /// <summary>显示宽度：全角 2、半角 1，跳过 &lt;…&gt; 标签。</summary>
         public static int WidthOf(string text)
