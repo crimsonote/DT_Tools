@@ -307,9 +307,9 @@ namespace DT_Tools.Features.ChatTranslateServer
             return settings;
         }
 
-        // 不能叫 Prefix：Harmony 会按约定把它当成补丁方法，而它返回 string。
-        private static string TagPrefix()
-            => $"<color={Translator.NormalizeColor(ChatTranslateServerFeature.TranslationTagColor, DefaultTagColor)}>[译]</color>";
+        // 客户端 Util.NeutralizeRichText 会中和 <color> 标签，聊天里只会看到原始 XML；
+        // 因此服务端只用纯文本前缀，不注入富文本。
+        private static string TagPrefix() => "[译]";
 
         private static void Enqueue(TranslationJob job)
         {
