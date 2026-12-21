@@ -15,7 +15,7 @@ namespace DT_Tools.Features.ChatTranslateServer
         defaultEnabled: false,
         side: FeatureSide.Host,
         Tags = FeatureTag.UiChat | FeatureTag.SysHost,
-        Author = "花语")]
+        Author = "crimsonote")]
     public sealed class ChatTranslateServerFeature
     {
         [Config("百度翻译开放平台 应用ID（appid）。申请：https://fanyi-api.baidu.com，标准版免费。留空走免 key 模式。")]
