@@ -141,7 +141,10 @@ namespace DT_Tools.Features.LanguageChat
         /// <param name="args">完整参数，至少 3 项。</param>
         private static void SetOther(Server.Game.Player sender, string[] args)
         {
-            if (!LanguageOptions.AllowHostOverride || !HostGuard.IsHost)
+            var room = Server.Game.GameRoom.Instance;
+            bool senderIsHost = room?.Host != null
+                                && room.Host.PublicInfo?.PlayerId == sender.PublicInfo.PlayerId;
+            if (!LanguageOptions.AllowHostOverride || !senderIsHost)
             {
                 Reply(sender, "只有房主可以调整他人的语言。");
                 return;
