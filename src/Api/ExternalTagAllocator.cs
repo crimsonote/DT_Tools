@@ -15,6 +15,11 @@ namespace DT_Tools.Api
         private static readonly Dictionary<string, FeatureTag> Declared =
             new Dictionary<string, FeatureTag>(StringComparer.Ordinal);
 
+        // FeatureTagCatalog.AllBits 是 static readonly：Mono 的 JIT 可能把它当常量，
+        // 反射写回后直接读仍是旧值，导致两次分配拿到同一位、两个模组串标签。
+        // 分配器是进程内唯一实现，自己记一份已分配集合即可。
+        private static ulong _allocated;
+
         /// <summary>注册标签：已存在返回原位，否则从空余位分配并写入目录。</summary>
         internal static FeatureTag Declare(string key, string group, string label, string description)
         {
@@ -64,12 +69,15 @@ namespace DT_Tools.Api
             // Mono 的 FieldInfo.GetValue 不触发 beforefieldinit 静态构造，先显式跑一次。
             RuntimeHelpers.RunClassConstructor(typeof(FeatureTagCatalog).TypeHandle);
 
-            ulong used = FeatureTagCatalog.AllBits;
+            ulong used = FeatureTagCatalog.AllBits | _allocated;
             for (int i = 0; i < 64; i++)
             {
                 ulong bit = 1UL << i;
                 if ((used & bit) == 0)
+                {
+                    _allocated |= bit;
                     return (FeatureTag)bit;
+                }
             }
             return FeatureTag.None;
         }
