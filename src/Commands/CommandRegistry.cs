@@ -27,6 +27,12 @@ namespace DT_Tools.Commands
             foreach (var type in types)
             {
                 var command = (ICommand)Activator.CreateInstance(type);
+                if (command is IConditionalCommand conditional && !conditional.IsAvailable)
+                {
+                    Log.Info("Commands", $"跳过命令 {command.Name}：IsAvailable=false");
+                    continue;
+                }
+
                 FeatureTagCatalog.Validate(command.Tags, type.FullName);
                 Commands.Add(command);
                 Claim(command.Name, command);
