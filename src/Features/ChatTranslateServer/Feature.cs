@@ -33,9 +33,6 @@ namespace DT_Tools.Features.ChatTranslateServer
         [Config("翻译结果缓存条数上限，超出后清空重建。", Min = 0, Max = 100000)]
         public static int CacheCapacity = 500;
 
-        [Config("翻译版标签颜色（十六进制 #RRGGBB）。前缀格式：<color=#RRGGBB>[译]</color>译文。")]
-        public static string TranslationTagColor = "#80D8FF";
-
         [Config("单段最大长度（字符）：超长聊天按换行、句末标点分段后逐段翻译。", Min = 50, Max = 5000)]
         public static int ServerMaxSegmentLength = 300;
 
@@ -53,5 +50,8 @@ namespace DT_Tools.Features.ChatTranslateServer
 
         [Config("Delayed 模式的单条任务总时限（毫秒）：从入队算起，超时发原文并丢弃迟到译文。", Min = 500, Max = 3000)]
         public static int JobTimeoutMs = 1500;
+
+        [Config("启用 translate_probe（trp）调试命令（重启插件生效）。")]
+        public static bool EnableTranslateProbe = true;
     }
 }

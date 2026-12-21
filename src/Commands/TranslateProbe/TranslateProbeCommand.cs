@@ -1,22 +1,26 @@
 // 作用：实现 translate_probe 调试命令；不负责命令注册与聊天翻译本身。
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using DT_Tools.Core;
 using DT_Tools.Core.Attributes;
+using DT_Tools.Features.ChatTranslateServer;
+using DT_Tools.Game;
 using HarmonyLib;
 using Protocol;
 
 namespace DT_Tools.Commands.TranslateProbe
 {
     /// <summary>
-    /// 调试命令：以收件人为中心，临时设置收件人与发送者的语言，反射调用服务端
-    /// <c>HostPacketHandler.RelayNormalChat</c>，随后恢复两者。
+    /// 调试命令：分别指定收件人与发送者，按需临时写入两者的语言后反射调用服务端
+    /// <c>HostPacketHandler.RelayNormalChat</c>，最后恢复被改动的条目。
     /// </summary>
     /// <remarks>
-    /// 面向没有真玩家的单人/假人房。发送者自动选：优先收件人之外第一个有 Session 的玩家，
-    /// 没有别人时用收件人自己。RelayNormalChat 本身不检查 <c>IsDummy</c>
-    /// （只有 Handle_C_CHAT_MESSAGE 检查）。命令文本不做翻译，只作为被转发的聊天正文。
+    /// 面向没有真玩家的单人/假人房。收件人 <c>all</c> 覆盖所有有 Session 的玩家，
+    /// 与 <c>/say all</c> 的普通聊天语义一致。语言参数为 <c>-</c>/<c>auto</c> 或无效值时
+    /// 不写共享表，直接沿用该玩家当前解析语言（<see cref="LanguageRegistry.GetOrDefault"/>）。
+    /// RelayNormalChat 本身不检查 <c>IsDummy</c>（只有 Handle_C_CHAT_MESSAGE 检查）。
     /// </remarks>
     internal sealed class TranslateProbeCommand : ICommand, IConditionalCommand
     {
@@ -27,22 +31,23 @@ namespace DT_Tools.Commands.TranslateProbe
 
         public string[] Aliases => new[] { "trp" };
 
-        public string Usage => "translate_probe <收件人id> <收件人语言> <发送者语言> [文本]";
+        public string Usage =>
+            "translate_probe <收件人id|all> <收件人语言|-> <发送者id|-> <发送者语言|-> [文本]";
 
         public string Description =>
-            "调试：临时设置收件人与发送者的语言，触发一次服务端普通聊天转发并恢复。用于验证服务端翻译链路。";
+            "调试：分别指定收件人与发送者，按需临时设置双方语言并触发一次服务端普通聊天转发，然后恢复。语言写 -/auto 或无效值时沿用当前语言。";
 
-        public string Author => "crimsonote";
+        public string Author => "花语";
 
         public FeatureTag Tags => FeatureTag.SysDebug | FeatureTag.UiChat;
 
         public bool RequireHost => true;
 
-        public bool IsAvailable => DebugCommands.EnableTranslateProbe;
+        public bool IsAvailable => ChatTranslateServerFeature.EnableTranslateProbe;
 
         public CommandResult Execute(CommandContext ctx)
         {
-            if (ctx.Args.Length < 3)
+            if (ctx.Args.Length < 4)
             {
                 ctx.Reply($"用法：{Usage}");
                 return CommandResult.Fail("invalid args");
@@ -55,41 +60,69 @@ namespace DT_Tools.Commands.TranslateProbe
                 return CommandResult.Fail("room not ready");
             }
 
-            string rawId = ctx.Args[0].Trim();
-            if (rawId.StartsWith("#", StringComparison.Ordinal))
-                rawId = rawId.Substring(1);
-            if (!int.TryParse(rawId, out int recipientId))
+            LanguageCodes.Info recipientLanguage = ParseLanguage(ctx.Args[1]);
+            LanguageCodes.Info senderLanguage = ParseLanguage(ctx.Args[3]);
+            var notes = new List<string>();
+            if (recipientLanguage == null && !IsPlaceholder(ctx.Args[1]))
+                notes.Add($"收件人语言「{ctx.Args[1]}」无效，已回退为沿用当前语言。");
+            if (senderLanguage == null && !IsPlaceholder(ctx.Args[3]))
+                notes.Add($"发送者语言「{ctx.Args[3]}」无效，已回退为沿用当前语言。");
+
+            bool allRecipients = string.Equals(ctx.Args[0], "all", StringComparison.OrdinalIgnoreCase);
+            var recipients = new List<Server.Game.Player>();
+            if (allRecipients)
             {
-                ctx.Warn($"收件人 id 不是整数：{ctx.Args[0]}");
-                return CommandResult.Fail("invalid recipient id");
+                recipients.AddRange(room.Players.Where(p => p?.PublicInfo != null && p.Session != null));
+                if (recipients.Count == 0)
+                {
+                    ctx.Warn("没有带 Session 的玩家可作为收件人。");
+                    return CommandResult.Fail("recipient not found");
+                }
+            }
+            else
+            {
+                if (!TryParseId(ctx.Args[0], out int recipientId))
+                {
+                    ctx.Warn($"收件人 id 不是整数：{ctx.Args[0]}");
+                    return CommandResult.Fail("invalid recipient id");
+                }
+                Server.Game.Player one = PlayerQuery.FindById(room, recipientId);
+                if (one == null)
+                {
+                    ctx.Warn($"未找到收件人：#{recipientId}");
+                    return CommandResult.Fail("recipient not found");
+                }
+                recipients.Add(one);
             }
 
-            Server.Game.Player recipient = room.Players.FirstOrDefault(
-                p => p?.PublicInfo != null && p.PublicInfo.PlayerId == recipientId);
-            if (recipient == null)
+            bool senderAuto = string.Equals(ctx.Args[2], "-", StringComparison.Ordinal);
+            Server.Game.Player sender;
+            if (senderAuto)
             {
-                ctx.Warn($"未找到收件人：#{recipientId}");
-                return CommandResult.Fail("recipient not found");
+                sender = room.Players.FirstOrDefault(
+                    p => p?.PublicInfo != null
+                         && p.Session != null
+                         && !recipients.Any(r => r.PublicInfo.PlayerId == p.PublicInfo.PlayerId));
+                if (sender == null)
+                    sender = recipients[0];
+            }
+            else
+            {
+                if (!TryParseId(ctx.Args[2], out int senderId))
+                {
+                    ctx.Warn($"发送者 id 不是整数：{ctx.Args[2]}");
+                    return CommandResult.Fail("invalid sender id");
+                }
+                sender = PlayerQuery.FindById(room, senderId);
+                if (sender == null)
+                {
+                    ctx.Warn($"未找到发送者：#{senderId}");
+                    return CommandResult.Fail("sender not found");
+                }
             }
 
-            LanguageCodes.Info recipientLanguage = LanguageCodes.Find(ctx.Args[1]);
-            LanguageCodes.Info senderLanguage = LanguageCodes.Find(ctx.Args[2]);
-            if (recipientLanguage == null || senderLanguage == null)
-            {
-                string bad = recipientLanguage == null ? ctx.Args[1] : ctx.Args[2];
-                ctx.Warn($"不支持的语言：{bad}");
-                return CommandResult.Fail("unknown language");
-            }
-
-            // 发送者：优先收件人之外第一个有 Session 的玩家；没有别人时用收件人自己。
-            Server.Game.Player sender = room.Players.FirstOrDefault(
-                p => p?.PublicInfo != null && p.Session != null && p.PublicInfo.PlayerId != recipientId);
-            bool selfSender = sender == null;
-            if (selfSender)
-                sender = recipient;
-            int senderId = sender.PublicInfo.PlayerId;
-
-            string text = ctx.Args.Length > 3 ? string.Join(" ", ctx.Args.Skip(3)) : DefaultText;
+            int senderPid = sender.PublicInfo.PlayerId;
+            string text = ctx.Args.Length > 4 ? string.Join(" ", ctx.Args.Skip(4)) : DefaultText;
             if (string.IsNullOrWhiteSpace(text))
                 text = DefaultText;
 
@@ -100,17 +133,37 @@ namespace DT_Tools.Commands.TranslateProbe
                 return CommandResult.Fail("relay method missing");
             }
 
-            string originalRecipient = LanguageHub.Get(recipientId);
-            string originalSender = LanguageHub.Get(senderId);
-            bool recipientRestored = false;
-            bool senderRestored = false;
+            // 当前解析语言必须在任何临时写入之前取，否则同一 id 会读到刚写入的值。
+            var involved = new HashSet<int>(recipients.Select(r => r.PublicInfo.PlayerId)) { senderPid };
+            var current = new Dictionary<int, string>();
+            foreach (int id in involved)
+                current[id] = LanguageRegistry.GetOrDefault(id);
+
+            // 只有有效语言才写入；发送者最后写，同一 id 时以发送者为准。
+            var writes = new Dictionary<int, string>();
+            if (recipientLanguage != null)
+            {
+                foreach (Server.Game.Player recipient in recipients)
+                    writes[recipient.PublicInfo.PlayerId] = recipientLanguage.Code;
+            }
+            if (senderLanguage != null)
+                writes[senderPid] = senderLanguage.Code;
+
+            var originals = new Dictionary<int, string>();
+            foreach (int id in writes.Keys)
+                Remember(originals, id);
+
+            var applied = new Dictionary<int, string>();
+            var restored = new Dictionary<int, bool>();
             string callError = null;
 
             try
             {
-                LanguageRegistry.Set(recipientId, recipientLanguage.Code, LanguageHub.SourceAuto);
-                // 发送者与收件人是同一人时，后一次写入覆盖前一次；回执会说明。
-                LanguageRegistry.Set(senderId, senderLanguage.Code, LanguageHub.SourceAuto);
+                foreach (KeyValuePair<int, string> pair in writes)
+                    LanguageRegistry.Set(pair.Key, pair.Value, LanguageHub.SourceAuto);
+                foreach (int id in writes.Keys)
+                    applied[id] = LanguageHub.Get(id);
+
                 relay.Invoke(null, new object[] { room, sender, text });
             }
             catch (TargetInvocationException ex)
@@ -123,46 +176,99 @@ namespace DT_Tools.Commands.TranslateProbe
             }
             finally
             {
-                recipientRestored = Restore(recipientId, originalRecipient);
-                senderRestored = Restore(senderId, originalSender);
+                foreach (KeyValuePair<int, string> pair in originals)
+                    restored[pair.Key] = Restore(pair.Key, pair.Value);
             }
 
             bool stateAllows = room.State == EGameState.Lobby || room.State == EGameState.PickCharacter
                 || room.State == EGameState.Trial || room.State == EGameState.TotalResult;
-            bool distinctPlayers = senderId != recipientId;
-            bool languagesDiffer = !string.Equals(
-                senderLanguage.Code, recipientLanguage.Code, StringComparison.OrdinalIgnoreCase);
-            bool recipientHasSession = recipient.Session != null;
-            bool groupingExpected = stateAllows && distinctPlayers && languagesDiffer && recipientHasSession;
 
+            string Effective(int id)
+            {
+                if (writes.ContainsKey(id)
+                    && applied.TryGetValue(id, out string written)
+                    && !string.IsNullOrEmpty(written))
+                    return written;
+                return current.TryGetValue(id, out string now) ? now : null;
+            }
+
+            string Status(int id, bool roleWrote)
+            {
+                if (!writes.ContainsKey(id))
+                    return "沿用当前语言";
+                if (!applied.TryGetValue(id, out string written) || string.IsNullOrEmpty(written))
+                    return "沿用当前语言（临时写入未生效）";
+                return roleWrote ? "临时设置" : "临时设置（由另一项写入）";
+            }
+
+            bool RestoredOk(int id)
+                => !originals.ContainsKey(id) || (restored.TryGetValue(id, out bool ok) && ok);
+
+            bool languagesDiffer = recipients.Any(r =>
+                r.PublicInfo.PlayerId != senderPid
+                && !string.Equals(Effective(r.PublicInfo.PlayerId), Effective(senderPid), StringComparison.OrdinalIgnoreCase));
+            bool groupingExpected = stateAllows && recipients.Any(r =>
+            {
+                int id = r.PublicInfo.PlayerId;
+                return id != senderPid
+                       && r.Session != null
+                       && !string.Equals(Effective(id), Effective(senderPid), StringComparison.OrdinalIgnoreCase);
+            });
+
+            string recipientText = string.Join("、", recipients.Select(r =>
+            {
+                int id = r.PublicInfo.PlayerId;
+                return $"#{id} {r.Name}={Effective(id) ?? "（无）"}（{Status(id, recipientLanguage != null)}，恢复{(RestoredOk(id) ? "是" : "否")}）";
+            }));
+
+            bool senderRoleWrote = senderLanguage != null;
+            bool senderRestored = RestoredOk(senderPid);
+            string senderText =
+                $"#{senderPid} {sender.Name}={Effective(senderPid) ?? "（无）"}（{Status(senderPid, senderRoleWrote)}，恢复{(senderRestored ? "是" : "否")}{(senderAuto ? "，自动选择" : "")}）";
+
+            bool senderIsRecipient = recipients.Any(r => r.PublicInfo.PlayerId == senderPid);
+            if (senderIsRecipient && writes.ContainsKey(senderPid))
+                notes.Add("发送者与收件人为同一 id，语言以最后写入为准。");
+
+            bool hasSessionRecipient = recipients.Any(r => r.PublicInfo.PlayerId != senderPid && r.Session != null);
             string summary =
-                $"收件人：{recipient.Name}({recipientId})；" +
-                $"发送者：{sender.Name}({senderId}){(selfSender ? "（没有其他玩家，使用收件人自己）" : "（自动选择）")}；" +
-                $"临时语言：收件人 {recipientLanguage.Code}、发送者 {senderLanguage.Code}" +
-                $"{(distinctPlayers ? "" : "（同一玩家，最终为发送者语言）")}；文本长度：{text.Length}；" +
-                $"分组条件：{(groupingExpected ? "满足" : "不满足")}（阶段{(stateAllows ? "允许" : "不允许")}、玩家{(distinctPlayers ? "不同" : "相同")}、语言{(languagesDiffer ? "不同" : "相同")}、收件人会话{(recipientHasSession ? "存在" : "不存在")}）；" +
-                $"入队：异步执行，命令侧不可直接观测；" +
-                $"恢复：收件人{(recipientRestored ? "是" : "否")}、发送者{(senderRestored ? "是" : "否")}。";
+                $"收件人：{recipientText}；发送者：{senderText}；" +
+                $"文本长度：{text.Length}；" +
+                $"分组条件：{(groupingExpected ? "满足" : "不满足")}（阶段{(stateAllows ? "允许" : "不允许")}、非发送者收件人会话{(hasSessionRecipient ? "存在" : "不存在")}、语言{(languagesDiffer ? "不同" : "相同")}）；" +
+                "入队：异步执行，命令侧不可直接观测。" +
+                (notes.Count > 0 ? $" 备注：{string.Join(" ", notes)}" : "");
 
             object data = new
             {
-                recipientId,
-                recipientName = recipient.Name,
-                senderId,
-                senderName = sender.Name,
-                selfSender,
-                recipientLanguage = recipientLanguage.Code,
-                senderLanguage = senderLanguage.Code,
-                length = text.Length,
+                recipients = recipients.Select(r =>
+                {
+                    int id = r.PublicInfo.PlayerId;
+                    return new
+                    {
+                        id,
+                        name = r.Name,
+                        language = Effective(id),
+                        mode = Status(id, recipientLanguage != null),
+                        hasSession = r.Session != null,
+                        restored = RestoredOk(id),
+                    };
+                }).ToArray(),
+                sender = new
+                {
+                    id = senderPid,
+                    name = sender.Name,
+                    language = Effective(senderPid),
+                    mode = Status(senderPid, senderRoleWrote),
+                    auto = senderAuto,
+                    restored = senderRestored,
+                },
+                textLength = text.Length,
                 state = room.State.ToString(),
                 stateAllows,
-                distinctPlayers,
                 languagesDiffer,
-                recipientHasSession,
                 groupingExpected,
                 enqueueObserved = false,
-                recipientRestored,
-                senderRestored,
+                notes = notes.ToArray(),
             };
 
             if (callError != null)
@@ -175,8 +281,36 @@ namespace DT_Tools.Commands.TranslateProbe
             return CommandResult.Success(data);
         }
 
+        private static LanguageCodes.Info ParseLanguage(string text)
+        {
+            if (IsPlaceholder(text))
+                return null;
+            return LanguageCodes.Find(text);
+        }
+
+        private static bool IsPlaceholder(string text)
+        {
+            string value = (text ?? string.Empty).Trim();
+            return string.Equals(value, "-", StringComparison.Ordinal)
+                   || string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryParseId(string raw, out int id)
+        {
+            string text = (raw ?? string.Empty).Trim();
+            if (text.StartsWith("#", StringComparison.Ordinal))
+                text = text.Substring(1);
+            return int.TryParse(text, out id);
+        }
+
+        private static void Remember(Dictionary<int, string> originals, int playerId)
+        {
+            if (!originals.ContainsKey(playerId))
+                originals[playerId] = LanguageHub.Get(playerId);
+        }
+
         /// <summary>
-        /// 恢复共享表条目：原来没有就移除。来源无法从 API 读回，统一按 Self 记录。
+        /// 恢复共享表条目：原来没有就移除，并按读回值确认；来源无法从 API 读回，统一按 Self 记录。
         /// </summary>
         private static bool Restore(int playerId, string original)
         {
@@ -186,7 +320,11 @@ namespace DT_Tools.Commands.TranslateProbe
                     LanguageRegistry.Remove(playerId);
                 else
                     LanguageRegistry.Set(playerId, original, LanguageHub.SourceSelf);
-                return true;
+
+                string now = LanguageHub.Get(playerId);
+                return original == null
+                    ? now == null
+                    : string.Equals(now, original, StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception ex)
             {

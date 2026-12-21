@@ -28,7 +28,6 @@ namespace DT_Tools.Features.ChatTranslateServer
     {
         private const int QueueCapacity = 64;
         private const int LogIntervalSeconds = 30;
-        private const string DefaultTagColor = "#80D8FF";
 
         private static readonly BlockingCollection<TranslationJob> Queue =
             new BlockingCollection<TranslationJob>(QueueCapacity);
