@@ -170,6 +170,9 @@ namespace DT_Tools.WebConsole
             router.Add("POST", "/api/mp3/mode", Api.Mp3Api.HandleMode);
             router.Add("POST", "/api/mp3/stop", Api.Mp3Api.HandleStop);
             router.Add("POST", "/api/dummy/remove-all", Api.DummyApi.HandleRemoveAll);
+            router.Add("GET", "/api/matchstats/state", Api.MatchStatsApi.HandleState);
+            router.Add("POST", "/api/matchstats/clear", Api.MatchStatsApi.HandleClear);
+            router.Add("POST", "/api/matchstats/remove", Api.MatchStatsApi.HandleRemove);
             router.Add("GET", "/api/dummy/state", Api.DummyApi.HandleState);
             router.Add("GET", "/api/dummy/characters", Api.DummyApi.HandleCharacters);
             router.Add("POST", "/api/dummy/create", Api.DummyApi.HandleCreate);

@@ -65,6 +65,10 @@ export const API = {
   sectionLog: (section) => request('/api/config/section/' + encodeURIComponent(section) + '/log'),
   sectionLogClear: (section) => post('/api/config/section/' + encodeURIComponent(section) + '/log/clear'),
 
+  matchStats: (query) => request('/api/matchstats/state' + (query ? '?query=' + encodeURIComponent(query) : '')),
+  matchStatsClear: () => post('/api/matchstats/clear'),
+  matchStatsRemove: (steamId) => post('/api/matchstats/remove', { steamId }),
+
   automationStatus: () => request('/api/automation/status'),
   automationHost: (enabled) => post('/api/automation/host', { enabled }),
   moduleLog: (id) => request('/api/automation/modules/' + encodeURIComponent(id) + '/log'),
