@@ -27,6 +27,8 @@ namespace DT_Tools.Commands.Language
                 string head = args[0].Trim();
                 switch (head.ToLowerInvariant())
                 {
+                    case "help":
+                        return ShowHelp(ctx);
                     case "set":
                         return SetOther(ctx, args);
                     case "clear":
@@ -48,6 +50,15 @@ namespace DT_Tools.Commands.Language
                 ctx.Warn(text);
                 return CommandResult.Fail("failed", text);
             }
+        }
+
+        private static CommandResult ShowHelp(CommandContext ctx)
+        {
+            const string text =
+                "用法：/lang 查看；/lang <语言> 设置自己；/lang set <玩家> <语言>；"
+                + "/lang clear <玩家>；/lang list；/lang room <语言|any>；/lang reload。";
+            ctx.Reply(text);
+            return CommandResult.Success(new { mode = "help" });
         }
 
         private static CommandResult ShowSelf(CommandContext ctx)

@@ -85,13 +85,17 @@ namespace DT_Tools.Features.LanguageChat
                 case "set":
                     SetOther(sender, args);
                     return;
+                case "help":
+                    Reply(sender,
+                        "用法：/lang 查看；/lang <语言> 设置自己；/lang set <玩家> <语言>（房主）；/lang help。");
+                    return;
                 case "clear":
                 case "list":
                 case "room":
                 case "reload":
                 case "cd":
                 case "hs":
-                    Reply(sender, "请使用 WebUI 命令 /lang ...");
+                    Reply(sender, $"未知子命令：{head}。用法见 /lang help。");
                     return;
                 default:
                     SetSelf(sender, head);
