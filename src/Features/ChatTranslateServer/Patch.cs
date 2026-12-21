@@ -307,7 +307,8 @@ namespace DT_Tools.Features.ChatTranslateServer
             return settings;
         }
 
-        private static string Prefix()
+        // 不能叫 Prefix：Harmony 会按约定把它当成补丁方法，而它返回 string。
+        private static string TagPrefix()
             => $"<color={Translator.NormalizeColor(ChatTranslateServerFeature.TranslationTagColor, DefaultTagColor)}>[译]</color>";
 
         private static void Enqueue(TranslationJob job)
@@ -422,7 +423,7 @@ namespace DT_Tools.Features.ChatTranslateServer
                 if (job.Room == null || Server.Game.GameRoom.Instance != job.Room || job.Room.Players == null)
                     return;
 
-                string body = Prefix() + translated;
+                string body = TagPrefix() + translated;
                 var targets = new HashSet<int>(recipients);
                 foreach (Server.Game.Player player in job.Room.Players)
                 {
