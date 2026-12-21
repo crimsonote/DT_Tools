@@ -44,80 +44,66 @@ namespace DT_Tools.Game
             return width;
         }
 
-        /// <summary>按宽度折行，最多 <paramref name="maxLines"/> 行，超出加省略号。</summary>
+        /// <summary>按行截断：每行超宽时从末尾截，最多 <paramref name="maxLines"/> 行，截断处加省略号。</summary>
+        /// <remarks>
+        /// 不做硬折行：折行会把「… at 07:30 am」拆成半行加一个孤零零的 am。
+        /// 原文本的换行视为条目边界，逐行保留或截断。
+        /// </remarks>
         public static string Wrap(
             string text, int maxWidth = DefaultMaxWidth, int maxLines = DefaultMaxLines)
         {
             if (string.IsNullOrEmpty(text) || maxWidth <= 0 || maxLines <= 0)
                 return text;
 
+            string[] raw = text.Replace("\r", "").Split('\n');
             var lines = new List<string>();
-            var line = new StringBuilder();
-            int width = 0;
-            bool truncated = false;
+            bool truncated = raw.Length > maxLines;
 
-            for (int i = 0; i < text.Length; i++)
+            for (int i = 0; i < raw.Length && lines.Count < maxLines; i++)
             {
-                char c = text[i];
-                if (c == '\r')
-                    continue;
-
-                if (c == '\n')
+                string line = raw[i];
+                if (WidthOf(line) > maxWidth)
                 {
-                    lines.Add(line.ToString());
-                    line.Clear();
-                    width = 0;
-                    if (lines.Count == maxLines)
-                    {
-                        truncated = i < text.Length - 1;
-                        break;
-                    }
-                    continue;
+                    lines.Add(Truncate(line, maxWidth));
+                    truncated = true;
                 }
+                else
+                {
+                    lines.Add(line);
+                }
+            }
 
+            if (truncated && lines.Count > 0)
+                lines[lines.Count - 1] += "…";
+
+            return string.Join("\n", lines);
+        }
+
+        private static string Truncate(string line, int maxWidth)
+        {
+            var sb = new StringBuilder();
+            int width = 0;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
                 if (c == '<')
                 {
-                    int end = text.IndexOf('>', i + 1);
+                    int end = line.IndexOf('>', i + 1);
                     if (end > i)
                     {
-                        line.Append(text, i, end - i + 1);
+                        sb.Append(line, i, end - i + 1);
                         i = end;
                         continue;
                     }
                 }
 
                 int charWidth = IsWide(c) ? 2 : 1;
-                if (width + charWidth > maxWidth && line.Length > 0)
-                {
-                    lines.Add(line.ToString());
-                    line.Clear();
-                    width = 0;
-                    if (lines.Count == maxLines)
-                    {
-                        truncated = true;
-                        break;
-                    }
-                }
-
-                line.Append(c);
+                if (width + charWidth > maxWidth - 1)   // 留一格给省略号
+                    break;
+                sb.Append(c);
                 width += charWidth;
             }
-
-            if (!truncated && line.Length > 0)
-                lines.Add(line.ToString());
-
-            if (truncated && lines.Count > 0)
-            {
-                string last = lines[lines.Count - 1];
-                lines[lines.Count - 1] = last.Length > 1
-                    ? last.Substring(0, last.Length - 1) + "…"
-                    : last + "…";
-            }
-
-            if (lines.Count > maxLines)
-                lines.RemoveRange(maxLines, lines.Count - maxLines);
-
-            return string.Join("\n", lines);
+            return sb.ToString();
         }
 
         private static bool IsWide(char c)
