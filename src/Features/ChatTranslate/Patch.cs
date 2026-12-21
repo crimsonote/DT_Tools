@@ -1,86 +1,37 @@
 // 作用：为游戏内聊天翻译挂载补丁拦截；不负责配置声明与状态存储。
 using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Security.Cryptography;
-using System.Text;
+using System.Collections.Concurrent;
 using System.Threading;
 using DT_Tools.Core;
+using DT_Tools.Game.ChatTranslate;
 using HarmonyLib;
-using Newtonsoft.Json;
 
 namespace DT_Tools.Features.ChatTranslate
 {
     internal static class Patches
     {
-        private const string BaiduApi = "https://api.fanyi.baidu.com/api/trans/vip/translate";
-
-        private const string BaiduWebApi = "https://fanyi.baidu.com/ait/text/translate";
-
-        private const string WebUserAgent =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
-
+        private const int ReceiveQueueCapacity = 32;
+        private const int DropLogIntervalSeconds = 30;
         private const string DefaultTagColor = "#80D8FF";
 
-        private static readonly HttpClient Http = new HttpClient();
+        private static readonly BlockingCollection<ReceiveJob> ReceiveQueue =
+            new BlockingCollection<ReceiveJob>(ReceiveQueueCapacity);
 
-        private static readonly Dictionary<string, string> Cache = new Dictionary<string, string>();
+        private static readonly object WorkerGate = new object();
+        private static readonly object DropLogGate = new object();
 
-        private static readonly object CacheGate = new object();
+        private static volatile Thread _worker;
 
-        private static bool _warnedNoChannel;
+        // 只在主线程读写：合成消息入队期间置位，挡住本补丁的 Postfix 重入。
+        private static bool _synthetic;
 
-        private static DateTime _lastFailLogAt = DateTime.MinValue;
+        private static DateTime _lastDropLogAt = DateTime.MinValue;
 
-        private sealed class BaiduTrans
+        private sealed class ReceiveJob
         {
-            public string src { get; set; }
-
-            public string dst { get; set; }
-        }
-
-        private sealed class BaiduResp
-        {
-            public string error_code { get; set; }
-
-            public string error_msg { get; set; }
-
-            public BaiduTrans[] trans_result { get; set; }
-        }
-
-        private sealed class WebList
-        {
-            public string dst { get; set; }
-        }
-
-        private sealed class WebData
-        {
-            [JsonProperty("event")]
-            public string EventName { get; set; }
-
-            public WebList[] list { get; set; }
-        }
-
-        private sealed class WebEvt
-        {
-            public int errno { get; set; }
-
-            public string errmsg { get; set; }
-
-            public WebData data { get; set; }
-        }
-
-        static Patches()
-        {
-            try
-            {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            }
-            catch
-            {
-            }
+            public int PlayerId;
+            public string Message;
+            public bool IsDeadByHost;
         }
 
         [HarmonyPatch(typeof(VoiceManager), nameof(VoiceManager.EnqueueNormalChat))]
@@ -88,14 +39,27 @@ namespace DT_Tools.Features.ChatTranslate
         {
             private static void Postfix(int playerId, string message, bool isDeadByHost)
             {
+                if (!Engine.Enabled<ChatTranslateFeature>())
+                {
+                    return;
+                }
+
                 try
                 {
-                    if (!Engine.Enabled<ChatTranslateFeature>())
+                    // 合成消息由 DisplayTranslation 入队，不能再进本 Postfix。
+                    if (_synthetic || string.IsNullOrEmpty(message))
                     {
                         return;
                     }
 
-                    if (string.IsNullOrEmpty(message))
+                    // 模组协议串以零宽空格开头（SitSyncWire、EmoteActions 等），不是给人看的聊天。
+                    if (message[0] == '\u200B')
+                    {
+                        return;
+                    }
+
+                    // 自己的消息由服务端回显，界面已显示原文，不再本地翻译。
+                    if (Managers.Player != null && playerId == Managers.Player.MyPlayerID)
                     {
                         return;
                     }
@@ -105,13 +69,7 @@ namespace DT_Tools.Features.ChatTranslate
                         return;
                     }
 
-                    string translated = TranslateTo(message, ChatTranslateFeature.TargetLang);
-                    if (string.IsNullOrEmpty(translated) || string.Equals(translated, message, StringComparison.Ordinal))
-                    {
-                        return;
-                    }
-
-                    Managers.Voice?.EnqueueNormalChat(playerId, BuildTranslationMessage(translated), isDeadByHost);
+                    EnqueueReceive(playerId, message, isDeadByHost);
                 }
                 catch (Exception ex)
                 {
@@ -120,18 +78,121 @@ namespace DT_Tools.Features.ChatTranslate
             }
         }
 
+        private static void EnqueueReceive(int playerId, string message, bool isDeadByHost)
+        {
+            EnsureWorker();
+            if (ReceiveQueue.TryAdd(new ReceiveJob
+                {
+                    PlayerId = playerId,
+                    Message = message,
+                    IsDeadByHost = isDeadByHost,
+                }))
+            {
+                return;
+            }
+            LogReceiveDrop();
+        }
+
+        private static void EnsureWorker()
+        {
+            if (_worker != null)
+            {
+                return;
+            }
+
+            lock (WorkerGate)
+            {
+                if (_worker != null)
+                {
+                    return;
+                }
+
+                _worker = new Thread(ReceiveWorkerLoop)
+                {
+                    IsBackground = true,
+                    Name = "DT_ChatTranslate",
+                };
+                _worker.Start();
+            }
+        }
+
+        private static void ReceiveWorkerLoop()
+        {
+            foreach (ReceiveJob job in ReceiveQueue.GetConsumingEnumerable())
+            {
+                try
+                {
+                    string translated = TranslateTo(job.Message, ChatTranslateFeature.TargetLang);
+                    if (string.IsNullOrEmpty(translated)
+                        || string.Equals(translated, job.Message, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    ReceiveJob captured = job;
+                    CoroutineHost.Post(() => DisplayTranslation(captured.PlayerId, translated, captured.IsDeadByHost));
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn<ChatTranslateFeature>(ex, "接收翻译线程异常");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 回到主线程，把译文作为第二条本地消息入队；期间用重入标记挡住本补丁。
+        /// </summary>
+        private static void DisplayTranslation(int playerId, string translated, bool isDeadByHost)
+        {
+            try
+            {
+                if (!Engine.Enabled<ChatTranslateFeature>())
+                {
+                    return;
+                }
+
+                _synthetic = true;
+                try
+                {
+                    Managers.Voice?.EnqueueNormalChat(playerId, BuildTranslationMessage(translated), isDeadByHost);
+                }
+                finally
+                {
+                    _synthetic = false;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn<ChatTranslateFeature>(ex, "接收翻译显示失败");
+            }
+        }
+
+        private static void LogReceiveDrop()
+        {
+            DateTime now = DateTime.UtcNow;
+            lock (DropLogGate)
+            {
+                if ((now - _lastDropLogAt).TotalSeconds < DropLogIntervalSeconds)
+                {
+                    return;
+                }
+                _lastDropLogAt = now;
+            }
+            Log.Warn<ChatTranslateFeature>("接收翻译队列已满，丢弃一条译文。");
+        }
+
         [HarmonyPatch(typeof(VoiceManager), nameof(VoiceManager.SendChatMessage))]
         internal static class ChatTranslateSendPatch
         {
             private static void Prefix(ref string message)
             {
+                if (!Engine.Enabled<ChatTranslateFeature>())
+                {
+                    return;
+                }
+
                 try
                 {
-                    if (!Engine.Enabled<ChatTranslateFeature>())
-                    {
-                        return;
-                    }
-
                     if (!ChatTranslateFeature.TranslateOutgoing)
                     {
                         return;
@@ -147,6 +208,13 @@ namespace DT_Tools.Features.ChatTranslate
                         return;
                     }
 
+                    // / 与 ! 开头（允许前导空白）是命令，不翻译。
+                    string trimmed = message.TrimStart();
+                    if (trimmed.Length > 0 && (trimmed[0] == '/' || trimmed[0] == '!'))
+                    {
+                        return;
+                    }
+
                     if (!IsChinese(message))
                     {
                         return;
@@ -155,7 +223,7 @@ namespace DT_Tools.Features.ChatTranslate
                     string translated = TranslateTo(message, ChatTranslateFeature.OutgoingLang);
                     if (!string.IsNullOrEmpty(translated) && !string.Equals(translated, message, StringComparison.Ordinal))
                     {
-                        Log.Info<ChatTranslateFeature>("发送翻译：" + message + " → " + translated);
+                        Log.Info<ChatTranslateFeature>($"发送翻译：{message} → {translated}");
                         message = translated;
                     }
                 }
@@ -168,239 +236,28 @@ namespace DT_Tools.Features.ChatTranslate
 
         private static string TranslateTo(string text, string targetLang)
         {
-            string cacheKey = text + "\u0001" + targetLang;
-            lock (CacheGate)
+            var settings = new TranslateSettings
             {
-                if (Cache.TryGetValue(cacheKey, out string hit))
-                {
-                    return hit;
-                }
-            }
-
-            bool hasKey = !string.IsNullOrEmpty(ChatTranslateFeature.BaiduAppId)
-                && !string.IsNullOrEmpty(ChatTranslateFeature.BaiduSecretKey);
-
-            string dst = hasKey ? TranslateByApi(text, targetLang) : TranslateByWeb(text, targetLang);
-
-            if (!string.IsNullOrEmpty(dst) && !string.Equals(dst, text, StringComparison.Ordinal))
-            {
-                lock (CacheGate)
-                {
-                    if (Cache.Count >= ChatTranslateFeature.CacheCapacity)
-                    {
-                        Cache.Clear();
-                    }
-                    Cache[cacheKey] = dst;
-                }
-                return dst;
-            }
-            return text;
-        }
-
-        private static string TranslateByApi(string text, string targetLang)
-        {
-            string appId = ChatTranslateFeature.BaiduAppId;
-            string secret = ChatTranslateFeature.BaiduSecretKey;
-            string salt = Guid.NewGuid().ToString("N").Substring(0, 8);
-            string sign = Md5Hex(appId + text + salt + secret);
-
-            FormUrlEncodedContent content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["q"] = text,
-                ["from"] = ChatTranslateFeature.SourceLang,
-                ["to"] = targetLang,
-                ["appid"] = appId,
-                ["salt"] = salt,
-                ["sign"] = sign
-            });
-
-            try
-            {
-                int timeoutMs = Math.Max(500, ChatTranslateFeature.RequestTimeoutMs);
-                using (CancellationTokenSource cts = new CancellationTokenSource(timeoutMs))
-                {
-                    HttpResponseMessage resp = Http.PostAsync(BaiduApi, content, cts.Token).GetAwaiter().GetResult();
-                    string body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-                    if (Json.TryFrom<BaiduResp>(body, out BaiduResp parsed) && parsed != null
-                        && parsed.trans_result != null && parsed.trans_result.Length > 0)
-                    {
-                        return parsed.trans_result[0].dst;
-                    }
-
-                    if (parsed != null && !string.IsNullOrEmpty(parsed.error_msg))
-                    {
-                        LogFail("百度正式 API 返回错误 " + parsed.error_code + ": " + parsed.error_msg);
-                    }
-                    else
-                    {
-                        LogFail("正式 API 响应解析失败");
-                    }
-                    return null;
-                }
-            }
-            catch (Exception ex)
-            {
-                LogFail("正式 API 请求失败：" + ex.Message);
-                return null;
-            }
-        }
-
-        private static string TranslateByWeb(string text, string targetLang)
-        {
-            if (!ChatTranslateFeature.WebApiFallback)
-            {
-                if (!_warnedNoChannel)
-                {
-                    _warnedNoChannel = true;
-                    Log.Warn<ChatTranslateFeature>("未配置百度 appid/密钥且免 key 模式已关闭，翻译不生效。");
-                }
-                return null;
-            }
-
-            string fromCode = IsChinese(text) ? "zh" : DetectLang(text);
-            long ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-            object payload = new
-            {
-                needNewlineCombine = false,
-                disableCache = false,
-                isAi = false,
-                sseStartTime = ts,
-                query = text,
-                from = fromCode,
-                to = targetLang,
-                reference = "",
-                corpusIds = new int[0],
-                needPhonetic = false,
-                domain = "common",
-                detectLang = "",
-                isIncognitoAI = false,
-                milliTimestamp = ts
+                AppId = ChatTranslateFeature.BaiduAppId,
+                SecretKey = ChatTranslateFeature.BaiduSecretKey,
+                WebApiFallback = ChatTranslateFeature.WebApiFallback,
+                TimeoutMs = ChatTranslateFeature.RequestTimeoutMs,
+                CacheCapacity = ChatTranslateFeature.CacheCapacity,
+                LogTag = "ChatTranslate",
             };
 
-            StringContent content = new StringContent(Json.To(payload), Encoding.UTF8, "application/json");
-            string referer = "https://fanyi.baidu.com/mtpe-individual/transText?query="
-                + Uri.EscapeDataString(text) + "&lang=" + fromCode + "2" + targetLang;
+            bool hasKey = !string.IsNullOrEmpty(settings.AppId) && !string.IsNullOrEmpty(settings.SecretKey);
+            string source = hasKey
+                ? ChatTranslateFeature.SourceLang
+                : (IsChinese(text) ? "zh" : DetectLang(text));
 
-            try
-            {
-                int timeoutMs = Math.Max(500, ChatTranslateFeature.RequestTimeoutMs);
-                using (CancellationTokenSource cts = new CancellationTokenSource(timeoutMs))
-                {
-                    HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Post, BaiduWebApi);
-                    req.Headers.TryAddWithoutValidation("accept", "text/event-stream");
-                    req.Headers.TryAddWithoutValidation("acs-token", "400");
-                    req.Headers.TryAddWithoutValidation("referer", referer);
-                    req.Headers.TryAddWithoutValidation("user-agent", WebUserAgent);
-                    req.Content = content;
-
-                    HttpResponseMessage resp = Http.SendAsync(req, cts.Token).GetAwaiter().GetResult();
-                    if (!resp.IsSuccessStatusCode)
-                    {
-                        LogFail("网页接口 HTTP " + (int)resp.StatusCode);
-                        return null;
-                    }
-
-                    using (Stream stream = resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-                    using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
-                    {
-                        List<string> parts = null;
-                        string lastErr = null;
-                        string line;
-                        while ((line = reader.ReadLine()) != null)
-                        {
-                            if (!line.StartsWith("data:"))
-                            {
-                                continue;
-                            }
-                            string json = line.Substring(5).Trim();
-                            if (json.Length == 0)
-                            {
-                                continue;
-                            }
-                            if (!Json.TryFrom<WebEvt>(json, out WebEvt ev) || ev == null)
-                            {
-                                continue;
-                            }
-                            if (ev.errno != 0)
-                            {
-                                lastErr = ev.errmsg;
-                                break;
-                            }
-                            if (ev.data != null && ev.data.EventName == "Translating" && ev.data.list != null)
-                            {
-                                if (parts == null)
-                                {
-                                    parts = new List<string>();
-                                }
-                                foreach (WebList item in ev.data.list)
-                                {
-                                    if (!string.IsNullOrEmpty(item.dst))
-                                    {
-                                        parts.Add(item.dst);
-                                    }
-                                }
-                            }
-                        }
-
-                        if (parts != null && parts.Count > 0)
-                        {
-                            return string.Join("\n", parts);
-                        }
-                        if (lastErr != null)
-                        {
-                            LogFail("网页接口返回错误：" + lastErr);
-                        }
-                        else
-                        {
-                            LogFail("网页接口没有返回译文（可能被风控）");
-                        }
-                        return null;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                LogFail("网页接口请求失败：" + ex.Message);
-                return null;
-            }
+            return Translator.Translate(text, source, targetLang, 0, settings, allowAutoSource: hasKey);
         }
 
         private static string BuildTranslationMessage(string translated)
         {
-            string color = ChatTranslateFeature.TranslationTagColor;
-            if (string.IsNullOrEmpty(color) || color.Length != 7 || color[0] != '#')
-            {
-                color = DefaultTagColor;
-            }
-            else
-            {
-                for (int i = 1; i < color.Length; i++)
-                {
-                    char c = color[i];
-                    bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-                    if (!hex)
-                    {
-                        color = DefaultTagColor;
-                        break;
-                    }
-                }
-            }
-            return "<color=" + color + ">[翻译版]</color>" + translated;
-        }
-
-        private static string Md5Hex(string input)
-        {
-            using (MD5 md5 = MD5.Create())
-            {
-                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes(input));
-                StringBuilder sb = new StringBuilder(hash.Length * 2);
-                foreach (byte b in hash)
-                {
-                    sb.Append(b.ToString("x2"));
-                }
-                return sb.ToString();
-            }
+            string color = Translator.NormalizeColor(ChatTranslateFeature.TranslationTagColor, DefaultTagColor);
+            return $"<color={color}>[翻译版]</color>{translated}";
         }
 
         private static bool IsChinese(string s)
@@ -464,17 +321,6 @@ namespace DT_Tools.Features.ChatTranslate
                 }
             }
             return "en";
-        }
-
-        private static void LogFail(string detail)
-        {
-            DateTime now = DateTime.UtcNow;
-            if ((now - _lastFailLogAt).TotalSeconds < 30)
-            {
-                return;
-            }
-            _lastFailLogAt = now;
-            Log.Warn<ChatTranslateFeature>(detail + "（显示原文）");
         }
     }
 }
