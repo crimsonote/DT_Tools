@@ -30,8 +30,6 @@ namespace DT_Tools.Commands
 
         private void Write(Action<string> write, string message)
         {
-            // 聊天条目最多 3 行，超宽会被 TMP 截断；统一按显示宽度压缩。
-            message = DT_Tools.Game.ChatText.Wrap(message);
             if (CommandSession.Current == _session)
             {
                 write(message);

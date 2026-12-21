@@ -209,10 +209,11 @@ namespace DT_Tools.Features.LanguageChat
             if (sender?.Session == null)
                 return;
 
+            // 聊天条目最多两行；WebUI 终端与 MCP 的完整文本不受此限制。
             sender.Session.Send(new S_CHAT_MESSAGE
             {
                 Type = EChatType.NormalChat,
-                Text = text,
+                Text = DT_Tools.Game.ChatText.Wrap(text),
                 PlayerId = sender.PublicInfo.PlayerId,
                 IsDead = false,
             });
