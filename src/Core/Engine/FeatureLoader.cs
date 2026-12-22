@@ -46,6 +46,20 @@ namespace DT_Tools.Core
         private static readonly string[] SectionSuffixes =
             { "Feature", "Module", "Host", "Options", "Settings" };
 
+        private sealed class TypeCache
+        {
+            public List<Type> Types;
+            public Dictionary<string, List<Type>> PatchTypes;
+        }
+
+        // Dictionary 不接受 null 键；反射的全局命名空间为 null，用命名空间不可能包含的哨兵区分。
+        private const string GlobalNamespaceKey = "\0";
+
+        // 程序集类型列表与 [HarmonyPatch] 索引只在首次发现时构建，运行期类型不会新增。
+        private static readonly Dictionary<Assembly, TypeCache> TypeCaches =
+            new Dictionary<Assembly, TypeCache>();
+        private static readonly object TypeCacheLock = new object();
+
         public static void Discover(
             Assembly assembly,
             out List<FeatureDesc> features,
@@ -123,18 +137,44 @@ namespace DT_Tools.Core
             }
         }
 
-        internal static List<Type> SafeGetTypes(Assembly assembly)
+        private static TypeCache GetTypeCache(Assembly assembly)
         {
-            try
+            lock (TypeCacheLock)
             {
-                return assembly.GetTypes().ToList();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                Log.Warn("Engine", $"程序集 {assembly.GetName().Name} 有 {ex.Types.Count(t => t == null)} 个类型加载失败，已跳过。");
-                return ex.Types.Where(t => t != null).ToList();
+                if (TypeCaches.TryGetValue(assembly, out var cache))
+                    return cache;
+
+                List<Type> types;
+                try
+                {
+                    types = assembly.GetTypes().ToList();
+                }
+                catch (ReflectionTypeLoadException ex)
+                {
+                    Log.Warn("Engine", $"程序集 {assembly.GetName().Name} 有 {ex.Types.Count(t => t == null)} 个类型加载失败，已跳过。");
+                    types = ex.Types.Where(t => t != null).ToList();
+                }
+
+                cache = new TypeCache
+                {
+                    Types = types,
+                    PatchTypes = types
+                        .Where(t => t.IsClass && Attribute.IsDefined(t, typeof(HarmonyPatch)))
+                        .GroupBy(t => t.Namespace ?? GlobalNamespaceKey, StringComparer.Ordinal)
+                        // OrderBy 稳定排序，同名项保留程序集原始顺序。
+                        .ToDictionary(
+                            g => g.Key,
+                            g => g.OrderBy(t => t.Name, StringComparer.Ordinal).ToList(),
+                            StringComparer.Ordinal),
+                };
+                TypeCaches.Add(assembly, cache);
+                return cache;
             }
         }
+
+        // 返回的列表由缓存持有，调用方只读；异常时仍按原规则返回可加载类型。
+        internal static List<Type> SafeGetTypes(Assembly assembly)
+            => GetTypeCache(assembly).Types;
 
         public static string DeriveSection(Type type)
         {
@@ -151,22 +191,20 @@ namespace DT_Tools.Core
         {
             if (!HasSelfManagedHarmony(feature.Type))
             {
-                var patchTypes = SafeGetTypes(feature.Type.Assembly)
-                    .Where(t => t.IsClass
-                                && t.Namespace == feature.Type.Namespace
-                                && Attribute.IsDefined(t, typeof(HarmonyPatch)))
-                    .OrderBy(t => t.Name, StringComparer.Ordinal);
-
-                foreach (var patchType in patchTypes)
+                var patchTypes = GetTypeCache(feature.Type.Assembly).PatchTypes;
+                if (patchTypes.TryGetValue(feature.Type.Namespace ?? GlobalNamespaceKey, out var indexed))
                 {
-                    try
+                    foreach (var patchType in indexed)
                     {
-                        harmony.PatchAll(patchType);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Exception(feature.Section, ex, $"补丁 {patchType.Name} 挂载失败");
-                        throw;
+                        try
+                        {
+                            harmony.PatchAll(patchType);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Exception(feature.Section, ex, $"补丁 {patchType.Name} 挂载失败");
+                            throw;
+                        }
                     }
                 }
             }

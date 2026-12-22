@@ -1,5 +1,6 @@
 // 作用：把带配置特性的静态字段绑定到 BepInEx 配置项；不负责配置界面与导入导出。
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using BepInEx.Configuration;
@@ -9,6 +10,13 @@ namespace DT_Tools.Core
 {
     public static class ConfigBinder
     {
+        private static readonly object CacheLock = new object();
+        private static readonly Dictionary<Type, MethodInfo> BindMethods =
+            new Dictionary<Type, MethodInfo>();
+        private static readonly Dictionary<Type, EventInfo> SettingChangedEvents =
+            new Dictionary<Type, EventInfo>();
+        private static MethodInfo _bindMethodDefinition;
+
         public static void BindFields(ConfigFile config, Type owner, string section)
         {
             var fields = owner
@@ -37,7 +45,7 @@ namespace DT_Tools.Core
                 config, section, field.Name, defaultValue, BuildDescription(attr, valueType), valueType);
 
             field.SetValue(null, entry.BoxedValue);
-            entry.GetType().GetEvent("SettingChanged")
+            GetSettingChangedEvent(entry.GetType())
                 ?.AddEventHandler(entry, new EventHandler((_, __) => field.SetValue(null, entry.BoxedValue)));
         }
 
@@ -49,17 +57,46 @@ namespace DT_Tools.Core
             ConfigFile config, string section, string key, object defaultValue,
             ConfigDescription description, Type valueType)
         {
-            var bindMethod = typeof(ConfigFile)
-                .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                .First(m =>
-                    m.Name == nameof(ConfigFile.Bind) &&
-                    m.IsGenericMethodDefinition &&
-                    m.GetParameters().Length == 4 &&
-                    m.GetParameters()[2].ParameterType.IsGenericParameter &&
-                    m.GetParameters()[3].ParameterType == typeof(ConfigDescription));
+            return ResolveBindMethod(valueType)
+                .Invoke(config, new[] { section, key, defaultValue, description });
+        }
 
-            var genericBind = bindMethod.MakeGenericMethod(valueType);
-            return genericBind.Invoke(config, new[] { section, key, defaultValue, description });
+        private static MethodInfo ResolveBindMethod(Type valueType)
+        {
+            lock (CacheLock)
+            {
+                if (BindMethods.TryGetValue(valueType, out var bindMethod))
+                    return bindMethod;
+
+                if (_bindMethodDefinition == null)
+                {
+                    _bindMethodDefinition = typeof(ConfigFile)
+                        .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                        .First(m =>
+                            m.Name == nameof(ConfigFile.Bind) &&
+                            m.IsGenericMethodDefinition &&
+                            m.GetParameters().Length == 4 &&
+                            m.GetParameters()[2].ParameterType.IsGenericParameter &&
+                            m.GetParameters()[3].ParameterType == typeof(ConfigDescription));
+                }
+
+                bindMethod = _bindMethodDefinition.MakeGenericMethod(valueType);
+                BindMethods.Add(valueType, bindMethod);
+                return bindMethod;
+            }
+        }
+
+        private static EventInfo GetSettingChangedEvent(Type entryType)
+        {
+            lock (CacheLock)
+            {
+                if (SettingChangedEvents.TryGetValue(entryType, out var eventInfo))
+                    return eventInfo;
+
+                eventInfo = entryType.GetEvent("SettingChanged");
+                SettingChangedEvents.Add(entryType, eventInfo);
+                return eventInfo;
+            }
         }
 
         private static ConfigDescription BuildDescription(ConfigAttribute attr, Type valueType)

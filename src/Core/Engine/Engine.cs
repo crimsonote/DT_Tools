@@ -1,6 +1,7 @@
 // 作用：读取功能、模块与基础设施声明并绑定配置、挂载补丁；不实现具体功能。
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -51,12 +52,16 @@ namespace DT_Tools.Core
 
         public static LoadResult Load(Harmony harmony, ConfigFile config, ManualLogSource log)
         {
+            var totalWatch = Stopwatch.StartNew();
             if (harmony == null) throw new ArgumentNullException(nameof(harmony));
             Config = config ?? throw new ArgumentNullException(nameof(config));
             Log.Init(log ?? throw new ArgumentNullException(nameof(log)));
 
             var result = new LoadResult();
+            var discoveryWatch = Stopwatch.StartNew();
             FeatureLoader.Discover(typeof(Engine).Assembly, out var features, out var modules, out var infra);
+            discoveryWatch.Stop();
+            var bindWatch = Stopwatch.StartNew();
             foreach (var m in modules.OrderBy(m => m.Section, StringComparer.Ordinal))
             {
                 ModuleInfos.Add(new ModuleInfo
@@ -88,7 +93,9 @@ namespace DT_Tools.Core
 
             foreach (var bind in binds.OrderBy(x => x.Section, StringComparer.Ordinal))
                 bind.Bind();
+            bindWatch.Stop();
 
+            var mountWatch = Stopwatch.StartNew();
             foreach (var f in features.OrderBy(x => x.Section, StringComparer.Ordinal))
             {
                 try
@@ -111,11 +118,13 @@ namespace DT_Tools.Core
                     Log.Exception(f.Section, ex, "挂载失败（已跳过，其余功能不受影响）");
                 }
             }
+            mountWatch.Stop();
 
             foreach (var m in modules)
                 Log.Info(m.Section, $"自动化模块就绪：{m.DisplayName}（Enabled={EnabledOf(m.Type)}）");
             result.ModuleCount = ModuleInfos.Count;
 
+            var onLoadedWatch = Stopwatch.StartNew();
             foreach (var type in Sections.Keys.ToArray())
             {
                 try
@@ -127,6 +136,10 @@ namespace DT_Tools.Core
                     Log.Exception(SectionOf(type), ex, "OnLoaded 失败（已跳过，其余功能不受影响）");
                 }
             }
+            onLoadedWatch.Stop();
+            totalWatch.Stop();
+            Log.Info("Engine",
+                $"加载耗时：总计 {totalWatch.ElapsedMilliseconds} ms（发现 {discoveryWatch.ElapsedMilliseconds} ms，绑定 {bindWatch.ElapsedMilliseconds} ms，挂载 {mountWatch.ElapsedMilliseconds} ms，OnLoaded {onLoadedWatch.ElapsedMilliseconds} ms）");
 
             return result;
         }
