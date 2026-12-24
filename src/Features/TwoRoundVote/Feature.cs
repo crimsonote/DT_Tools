@@ -65,7 +65,7 @@ namespace DT_Tools.Features.TwoRoundVote
                 RemainingId = 0,
                 MastermindExecuted = t.Method("IsMastermindVotedOut", mostVoted).GetValue<bool>(),
                 // 0.2.3 起客户端按该字段选处刑场景，缺省 0 会固定同一套演出。
-                ExecuteScene = new Random().Next(2)
+                ExecuteScene = new Random().Next(1, int.MaxValue)
             };
             room.BroadcastPacketAndWaitResponse(packet,
                 (Action)Delegate.CreateDelegate(typeof(Action), __instance,

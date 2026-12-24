@@ -412,6 +412,11 @@ namespace DT_Tools.Features.PoisonAttack
                     $"毒发出柜 target={target.PublicInfo.PlayerId}");
             }
 
+            target.PendingKill = new SnapshotKill
+            {
+                AttackerId = attacker?.PublicInfo?.PlayerId ?? 0,
+                TrickType = EDeadlyTrickType.NoneTrick
+            };
             target.OnDead(attacker, EDeathType.Murder);
 
             if (hasSteps && steps.Count > 0)

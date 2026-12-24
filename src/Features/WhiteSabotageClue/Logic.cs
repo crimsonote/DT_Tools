@@ -14,7 +14,7 @@ namespace DT_Tools.Features.WhiteSabotageClue
                 return;
 
             player.CanDestroyEvidence = false;
-            player.DestroyEvidenceCooltimeEndTick = TimeManager.Instance.SurviveTime + 30;
+            player.DestroyEvidenceCooltimeEndTick = TimeManager.Instance.JobTime + 30;
             TimeManager.Instance.PushSurvivalJob(30, delegate
             {
                 player.CanDestroyEvidence = true;

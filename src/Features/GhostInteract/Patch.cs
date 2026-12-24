@@ -461,6 +461,7 @@ namespace DT_Tools.Features.GhostInteract
                 target.OnDamaged(__instance, __instance.Weapon.Data);
                 AccessTools.Method(typeof(Server.Game.Player), "ConsumeKillAndRearm")
                     ?.Invoke(__instance, null);
+                Managers.Host?.BroadcastFinalSnapshot();
                 return false;
             }
         }
@@ -483,7 +484,7 @@ namespace DT_Tools.Features.GhostInteract
                     return false;
 
                 player.CanDestroyEvidence = false;
-                player.DestroyEvidenceCooltimeEndTick = Server.Game.TimeManager.Instance.SurviveTime + 30;
+                player.DestroyEvidenceCooltimeEndTick = Server.Game.TimeManager.Instance.JobTime + 30;
                 Server.Game.TimeManager.Instance.PushSurvivalJob(30, () => { player.CanDestroyEvidence = true; });
                 player.Session.Send(new S_COOLTIME_DESTROY_EVIDENCE { Cooltime = 30 });
 
