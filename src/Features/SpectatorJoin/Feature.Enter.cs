@@ -23,6 +23,11 @@ namespace DT_Tools.Features.SpectatorJoin
         [HarmonyPrefix]
         private static bool PrefixHandleEnterPlayer(GameRoom __instance, HostPeerSession session, C_ENTER_GAME pkt)
         {
+            // Solo Lab uses a local loopback room with no Steam lobby; let 0.2.5 vanilla
+            // HandleEnterPlayer handle it (its build check is already skipped for Solo Lab).
+            if (Managers.Network.IsSoloLab)
+                return true;
+
             if (!Engine.EnabledOf(typeof(SpectatorJoinFeature)))
             {
                 if (__instance.RoomMemberCountForMetadata() >= LobbyMaxPlayersFeature.MaxMembers
@@ -166,6 +171,8 @@ namespace DT_Tools.Features.SpectatorJoin
 
             GamePlayer player = ObjectUtils.CreatePlayer(session, pkt.PlayerName);
             player.IsSpectator = spectating;
+            player.IsModded = pkt.IsModded;
+            player.HideIdentity = pkt.HideIdentity;
             player.OwnedCharacterIds = InvokeSanitizeOwnedCharacters(pkt.OwnedCharacterIds);
             int assigned = InvokeAssignLobbyCharacter(__instance, player);
             if (assigned != 0)

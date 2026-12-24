@@ -31,6 +31,12 @@ namespace DT_Tools.Game
             error = null;
             text = null;
 
+            if (Managers.Network.IsSoloLab)
+            {
+                error = "solo lab";
+                text = "练习模式自带原生假人，不能创建 DT_Tools 假人（请到普通联机房使用）。";
+                return false;
+            }
             if (!HostGuard.IsHost)
             {
                 error = "host only";
@@ -168,6 +174,8 @@ namespace DT_Tools.Game
 
         public static int RemoveAll()
         {
+            if (Managers.Network.IsSoloLab)
+                return 0;
             var room = GameRoom.Instance;
             if (room == null)
                 return 0;
@@ -313,6 +321,12 @@ namespace DT_Tools.Game
             text = null;
             room = null;
 
+            if (Managers.Network.IsSoloLab)
+            {
+                error = "solo lab";
+                text = "练习模式不支持操作 DT_Tools 假人。";
+                return false;
+            }
             if (!HostGuard.IsHost)
             {
                 error = "host only";

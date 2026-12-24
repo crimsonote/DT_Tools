@@ -29,8 +29,6 @@ namespace DT_Tools.Features.LobbyMaxPlayers
             AccessTools.Method(typeof(GameRoom), "CheckDuplicationName");
         private static readonly MethodInfo MiEnterSpectator =
             AccessTools.Method(typeof(GameRoom), "EnterSpectator");
-        private static readonly MethodInfo MiSoloLabOnSelfEntered =
-            AccessTools.Method(typeof(GameRoom), "SoloLabOnSelfEntered");
         private static readonly MethodInfo MiSanitizeOwnedCharacters =
             AccessTools.Method(typeof(GameRoom), "SanitizeOwnedCharacters");
         private static readonly MethodInfo MiAssignLobbyCharacter =
@@ -41,6 +39,11 @@ namespace DT_Tools.Features.LobbyMaxPlayers
         private static bool Prefix(GameRoom __instance, HostPeerSession session, C_ENTER_GAME pkt)
         {
             if (!Engine.Enabled<LobbyMaxPlayersFeature>())
+                return true;
+
+            // Solo Lab uses a local loopback room with no Steam lobby; let 0.2.5 vanilla
+            // HandleEnterPlayer handle it (its build check is already skipped for Solo Lab).
+            if (Managers.Network.IsSoloLab)
                 return true;
 
             if (session.Player != null && !session.Player.IsDummy)
@@ -71,17 +74,10 @@ namespace DT_Tools.Features.LobbyMaxPlayers
                 return false;
             }
 
-            // 0.2.5：SoloLab 本地回环房没有 Steam 大厅 build 字段，原版 HandleEnterPlayer 跳过该判定。
-            string guestBuild = "";
-            string hostBuild = "";
-            bool buildMismatch = false;
-            if (!Managers.Network.IsSoloLab)
-            {
-                guestBuild = SteamMatchmaking.GetLobbyMemberData(
-                    Managers.Network.Lobby.LobbyId, session.SteamId, "build");
-                hostBuild = SteamLobbyManager.GetMyBuildId();
-                buildMismatch = guestBuild != hostBuild;
-            }
+            string guestBuild = SteamMatchmaking.GetLobbyMemberData(
+                Managers.Network.Lobby.LobbyId, session.SteamId, "build");
+            string hostBuild = SteamLobbyManager.GetMyBuildId();
+            bool buildMismatch = guestBuild != hostBuild;
             bool spectating = false;
             bool hasRemnant = InvokeHasSameAccountRemnant(__instance, session, pkt.PlayerId, out bool allOwnDummies);
             bool reclaimDummy = hasRemnant && allOwnDummies && __instance.State != EGameState.Lobby;
@@ -161,6 +157,8 @@ namespace DT_Tools.Features.LobbyMaxPlayers
 
             Server.Game.Player player = ObjectUtils.CreatePlayer(session, pkt.PlayerName);
             player.IsSpectator = spectating;
+            player.IsModded = pkt.IsModded;
+            player.HideIdentity = pkt.HideIdentity;
             player.OwnedCharacterIds = InvokeSanitizeOwnedCharacters(pkt.OwnedCharacterIds);
             int assigned = InvokeAssignLobbyCharacter(__instance, player);
             if (assigned != 0)
@@ -240,8 +238,6 @@ namespace DT_Tools.Features.LobbyMaxPlayers
             {
                 HostId = (__instance.Host?.PublicInfo.PlayerId ?? 0)
             });
-            if (Managers.Network.IsSoloLab && !spectating)
-                InvokeSoloLabOnSelfEntered(__instance, player);
             player.Session.Send(scoreBoardPkt);
             if (spectating)
             {
@@ -283,11 +279,6 @@ namespace DT_Tools.Features.LobbyMaxPlayers
         private static void InvokeEnterSpectator(GameRoom room, Server.Game.Player player)
         {
             MiEnterSpectator.Invoke(room, new object[] { player });
-        }
-
-        private static void InvokeSoloLabOnSelfEntered(GameRoom room, Server.Game.Player player)
-        {
-            MiSoloLabOnSelfEntered.Invoke(room, new object[] { player });
         }
     }
 }
