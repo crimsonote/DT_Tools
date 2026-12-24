@@ -21,7 +21,7 @@ namespace DT_Tools.Features.ChatScrollbar
         defaultEnabled: true,
         side: FeatureSide.Client,
         Tags = FeatureTag.UiChat | FeatureTag.UiHud,
-        Author = "梦初雪")]
+        Author = "crimsonote")]
     public sealed class ChatScrollbarFeature
     {
         [Config("滚动条宽度（像素）。", Min = 3, Max = 24)]

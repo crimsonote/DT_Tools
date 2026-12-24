@@ -16,7 +16,7 @@ namespace DT_Tools.Features.Mp3Voice
         defaultEnabled: false,
         side: FeatureSide.Client,
         Tags = FeatureTag.SysAudio | FeatureTag.UiChat,
-        Author = "梦初雪")]
+        Author = "crimsonote")]
     public sealed class Mp3VoiceFeature
     {
         /// <summary>是否在代采放歌时强制开麦；关闭则完全按游戏设置（按V）。</summary>
