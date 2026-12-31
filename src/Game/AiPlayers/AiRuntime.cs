@@ -528,8 +528,6 @@ namespace DT_Tools.Game.AiPlayers
                 Pos = new AiPoint(h.Player.PublicInfo.Pos?.X ?? 0f, h.Player.PublicInfo.Pos?.Y ?? 0f),
                 HandItemId = h.Player.PublicInfo.HandItemId,
                 State = h.Player.PublicInfo.State.ToString(),
-                EraseStack = h.Player.EraseStack,
-                EraseSlotLimit = GameRoom.Instance.EraseSlotLimit,
                 CanDestroyEvidence = h.Player.CanDestroyEvidence,
                 Team = "white",
             };
@@ -1736,10 +1734,8 @@ namespace DT_Tools.Game.AiPlayers
                 }
                 case "eraseSilhouette":
                 {
-                    int time = ReadInt(d, "time", -1);
-                    int figure = ReadInt(d, "figure", -1);
-                    if (time < 0 || figure < 0) { reason = "eraseSilhouette 缺少 time/figure"; return Outcome.Failed; }
-                    return Inject(c.Handle, new C_TIMELINE_ERASE { Time = time, Figure = figure }, out reason) ? Outcome.Done : Outcome.Failed;
+                    reason = "0.2.6 服务端已移除时间线擦除，eraseSilhouette 不可用";
+                    return Outcome.Failed;
                 }
                 case "attack":
                 {
