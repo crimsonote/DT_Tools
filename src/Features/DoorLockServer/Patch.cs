@@ -1,8 +1,12 @@
-// 作用：拦截服务端门交互并消费擦除次数完成锁定；不处理客户端按钮与文案。
+// 作用：拦截服务端门交互完成锁定；不处理客户端按钮与文案。
+// 0.2.6 适配：原版彻底移除了擦除（EraseStack/SpendEraseStack/EraseCooltime）资源系统，
+// 锁门改为 MOD 自管冷却：同一玩家在 Interval 秒内只能锁一次门，Interval=0 无冷却。
+using System.Collections.Generic;
 using DT_Tools.Core;
 using HarmonyLib;
 using Protocol;
 using Server.Game;
+using UnityEngine;
 
 namespace DT_Tools.Features.DoorLockServer
 {
@@ -15,6 +19,9 @@ namespace DT_Tools.Features.DoorLockServer
     [HarmonyPatch(typeof(Server.Game.Door), nameof(Server.Game.Door.HandleEvent))]
     internal static class DoorLockServerHandleEventPatch
     {
+        // 玩家 playerId -> 下次可锁门的 unscaledTime
+        private static readonly Dictionary<int, float> NextLockAt = new Dictionary<int, float>();
+
         private static bool Prefix(Server.Game.Door __instance, Server.Game.Player player)
         {
             if (!Engine.Enabled<DoorLockServerFeature>())
@@ -24,7 +31,12 @@ namespace DT_Tools.Features.DoorLockServer
             if (__instance.DoorData.Type != EDoorType.NormalDoor)
                 return true;
             if (GameRoom.Instance == null || GameRoom.Instance.State != EGameState.Survive)
+            {
+                // 换局后清空上一局的冷却记录
+                if (GameRoom.Instance == null)
+                    NextLockAt.Clear();
                 return false;
+            }
 
             var mode = DoorLockServerFeature.Mode;
             bool allowed = player.Color == EPlayerColor.Dark
@@ -34,19 +46,17 @@ namespace DT_Tools.Features.DoorLockServer
             if (!allowed)
                 return true;
 
-            if (player.EraseStack <= 0 || __instance.State == 2)
+            if (__instance.State == 2)
                 return false;
 
-            player.SpendEraseStack();
-            if (DoorLockServerFeature.Interval > 0)
+            int interval = DoorLockServerFeature.Interval;
+            int pid = player.PublicInfo.PlayerId;
+            if (interval > 0)
             {
-                player.EraseCooltime = DoorLockServerFeature.Interval;
-                player.SendEraseState();
-            }
-            else
-            {
-                player.EraseStack++;
-                player.SendEraseState();
+                float now = Time.unscaledTime;
+                if (NextLockAt.TryGetValue(pid, out float next) && now < next)
+                    return false;
+                NextLockAt[pid] = now + interval;
             }
 
             __instance.LockDoor();
@@ -55,7 +65,8 @@ namespace DT_Tools.Features.DoorLockServer
                 __instance.UnlockDoor();
             });
             Log.Info<DoorLockServerFeature>(
-                $"锁门：{player.Name}(pid={player.PublicInfo.PlayerId},{player.Color}) 门={__instance.ID} 房间={__instance.RoomID}");
+                $"锁门：{player.Name}(pid={pid},{player.Color}) 门={__instance.ID} 房间={__instance.RoomID}" +
+                (interval > 0 ? $" 冷却={interval}s" : ""));
             return false;
         }
     }

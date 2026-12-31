@@ -1,4 +1,4 @@
-// 作用：判定身份能否破坏设备并计算锁门、冷却与提示文案；不直接修改门状态。
+﻿// 作用：判定身份能否破坏设备并计算锁门、冷却与提示文案；不直接修改门状态。
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -194,7 +194,7 @@ namespace DT_Tools.Features.SabotageButtonUnlock
             const string hint = "锁门未生效：需房主启用「DoorLockServer」且档位（Mode）放行该身份";
             Log.Warn<SabotageButtonUnlockFeature>(hint);
             if (Managers.UI?.SceneUI is UI_GameScene scene)
-                scene.ShowBroadcastNotice(hint);
+                scene.ShowBroadcastNotice(hint, false, 5f);
         }
 
         private static float _lastDestroyAckRealtime = float.NegativeInfinity;
@@ -222,7 +222,7 @@ namespace DT_Tools.Features.SabotageButtonUnlock
             const string hint = "销毁证据未生效：需房主启用「WhiteSabotageClue」放行白方";
             Log.Warn<SabotageButtonUnlockFeature>(hint);
             if (Managers.UI?.SceneUI is UI_GameScene scene)
-                scene.ShowBroadcastNotice(hint);
+                scene.ShowBroadcastNotice(hint, false, 5f);
         }
     }
 }

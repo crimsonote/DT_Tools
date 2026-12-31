@@ -22,10 +22,9 @@ namespace DT_Tools.Features.IgnoreDarkness
 
         public static void ForceLit()
         {
-            DeviceBase cameraTarget = Managers.Game.CameraTarget;
-            if (cameraTarget != null)
-                cameraTarget.SetLight(isActive: false);
-
+            // 0.2.6 适配：DeviceBase.SetLight 已随光照管线重构移除，
+            // 设备与房间照明由 RoomLights/MapManager.SetRoomPower 统一管理，
+            // ApplyDarkness 被 Prefix 跳过后照明保持场景重建（Rebuild）时的点亮状态。
             Camera cam = Camera.main;
             if (cam != null)
             {
