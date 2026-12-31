@@ -17,16 +17,16 @@ namespace DT_Tools.Automation.AutoPickCharacter
         [Config("指定角色 DataId（含 101 梅德琳）；WebUI 以下拉展示角色名。")]
         public static int CharacterId = 102;
 
-        [Config("进入选角阶段后延迟多少秒再开始发包（需等服务端选角就绪）。", Min = 0, Max = 60)]
+        [Config("进入选角阶段后延迟多少秒再开始发包；仍会等待选角界面倒计时就绪后才真正发送（服务端 SyncAllPlayer 完成前包会被忽略）。", Min = 0, Max = 60)]
         public static float DelaySeconds = 1.2f;
 
-        [Config("发包后仍未确认时的重试间隔（秒）。过早包会被服务端忽略。", Min = 0.1f, Max = 60)]
+        [Config("选角界面就绪后仍未确认时的重试间隔（秒）。", Min = 0.1f, Max = 60)]
         public static float RetryInterval = 0.8f;
 
-        [Config("本阶段最多发送次数。达到后停止（避免无限刷包）；大厅换角重试共用该上限。", Min = 1, Max = 9999)]
+        [Config("选角界面就绪后本阶段最多发送次数。达到后停止（避免无限刷包）；大厅换角重试共用该上限。", Min = 1, Max = 9999)]
         public static int MaxAttempts = 20;
 
-        [Config("Fixed 模式下，后半次尝试改为随机（-2），避免目标角色已被他人占用。")]
+        [Config("Fixed 模式下，界面就绪后的后半次尝试改为随机（-2），避免目标角色已被他人占用。")]
         public static bool FallbackToRandom = true;
 
         [Config("在大厅时发送 ChangeCharacter，使自己的模型与所选角色一致。")]
