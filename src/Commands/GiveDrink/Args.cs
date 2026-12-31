@@ -82,6 +82,8 @@ namespace DT_Tools.Commands.GiveDrink
             new ItemDef { Aliases = new[]{ "lantern" }, Id = Define.ITEM_ID_LANTERN, Label = "白灯笼", Group = "灯笼" },
             new ItemDef { Aliases = new[]{ "lantern_red" }, Id = Define.ITEM_ID_LANTERN_RED, Label = "红灯笼", Group = "灯笼" },
             new ItemDef { Aliases = new[]{ "lantern_blue" }, Id = Define.ITEM_ID_LANTERN_BLUE, Label = "蓝灯笼", Group = "灯笼" },
+            new ItemDef { Aliases = new[]{ "flashlight", "flash" }, Id = Define.ITEM_ID_FLASH_LIGHT, Label = "手电筒（开）", Group = "手电筒" },
+            new ItemDef { Aliases = new[]{ "flashlight_off", "flashlightoff" }, Id = Define.ITEM_ID_FLASH_LIGHT_OFF, Label = "手电筒（关）", Group = "手电筒" },
             new ItemDef { Aliases = new[]{ "question_flower", "questionflower" }, Id = Define.ITEM_ID_QUESTION_FLOWER, Label = "问号花", Group = "特殊" },
         };
 
