@@ -7,17 +7,16 @@
 ### 1.1 AI 开发分支
 
 - 当前工作树分支：`feat/ai-player-bridge`。
-- 当前 `HEAD`：`e51d732`。
-- 当前工作树中的 AI 实现按游戏 `0.2.5.1` 构建，`src/DT_Tools.csproj` 版本为 `0.2.5.1`。
-- 当前工作树存在未提交修改和未跟踪文件。AI 玩家功能主要位于 `src/Game/AiPlayers/`、`src/WebConsole/Api/AiApi.cs`、`ai-player/`、`tests/AiPlayers.Tests/` 和 `docs/AI玩家中间层.md`。
-- `src/Plugin.cs`、`src/WebConsole/HttpServer.cs`、`src/WebConsole/WebConsole.cs`、`STRUCTURE.md`、`.gitignore` 包含接入 AI 玩家接口所需的本地修改。
-- 当前工作树默认引用的 `Managed/Assembly-CSharp.dll` 是 `0.2.5.1` 版本，长度 `4,033,536` 字节，SHA-256 为 `A44C306BFD6ADFBE8147EE405D64B21D3DA0D5E20698F7C9E0A9BE7BB61301D9`。
+- AI 实现已提交（`abdb065`、`8bdbc6c`、`b497784`）；工程按游戏 `0.2.6.2` 构建，`src/DT_Tools.csproj` 版本为 `0.2.6.2`。
+- AI 玩家功能位于 `src/Game/AiPlayers/`、`src/WebConsole/Api/AiApi.cs`、`ai-player/`、`tests/AiPlayers.Tests/` 与 `docs/AI玩家*.md`。
+- `src/Plugin.cs`、`src/WebConsole/HttpServer.cs`、`src/WebConsole/WebConsole.cs`、`STRUCTURE.md`、`.gitignore` 包含接入 AI 玩家接口所需的修改。
+- 工作树默认引用的 `Managed/Assembly-CSharp.dll` 是 `0.2.6.2` 版本，长度 `4,157,952` 字节，SHA-256 为 `F97CB763D435937A6A9DA32735513CE8D31EB6E71C854A92998EC7D199D16C01`。
 
 ### 1.2 0.2.6 兼容分支
 
-- 独立工作树 `.tmps/wt-dt-026` 检出于分支 `fix/0.2.6-compat`，当前 `HEAD` 为 `cd061a0`，在 `e51d732` 之上包含 5 个提交：0.2.6 适配、BanBoard/BanBypass、`SabotageButtonUnlock` 三参签名修复、`givedrink` 别名补充、选角界面就绪后再发自动选角包。
-- 该分支换入了游戏 `0.2.6` 的 `Managed` 程序集，并针对 Steam 最新 `0.2.6` 小修构建通过，结果为 `0 警告、0 错误`；该分支不包含 AI 玩家实现。
-- `fix/0.2.6-compat` 尚未并入 `feat/ai-player-bridge`。AI 分支直接改用 Steam 最新游戏程序集构建时，`AiPhotoCapture.cs` 与 `AiPastPhotoRenderer.cs` 因 `PlayerLight` 缺失产生 2 个编译错误；签名扫描还发现 `Player.Light`、`DeviceManager.InitialStates` 和 `GameRoom.EraseSlotLimit` 等 0.2.6 失效引用。
+- 独立工作树 `.tmps/wt-dt-026` 检出于分支 `fix/0.2.6-compat`，当前 `HEAD` 为 `cd061a0`，在 `e51d732` 之上包含 5 个提交：0.2.6 适配、BanBoard/BanBypass、`SabotageButtonUnlock` 三参签名修复、`givedrink` 别名补充、选角界面就绪后再发自动选角包。该分支不包含 AI 玩家实现。
+- `feat/ai-player-bridge` 已并入 `9bde401` 的 0.2.6 适配（DarkInteract、DoorLockServer、IgnoreDarkness、LobbyMaxPlayers、SpectatorJoin）、`SabotageButtonUnlock` 三参修复、0.2.6.2 的 7 个 `Managed` DLL 和版本号升级；未并入 BanBoard/BanBypass、`givedrink`、自动选角等其他兼容分支提交。
+- `AiPhotoCapture`、`AiPastPhotoRenderer` 在 0.2.6 下改为禁用入口（见 §3.8）；AI 分支已可用 0.2.6.2 构建，0 警告 0 错误。
 - 独立工作树 `.tmps/wt-hs-026-deployed` 检出于 HideAndSeek 分支 `fix/0.2.6-deployed`，当前 `HEAD` 为 `71110ee`。该分支完成 HideAndSeek 的 0.2.6 广播、白胜结算、手术室门自动开启、提灯和绑定命令更新；它不属于 DT_Tools 或 AI 中间层。
 - 本文档更新时（`2026-12-31 22:10`），Steam 正式副本运行一个启动于 `21:53:43` 的 `DeadlyTrick` 进程；其 `LogOutput.log` 显示加载 `DT_Tools 0.2.6.2`、`HideAndSeek 1.5.1` 和 `ClueDetail 0.1.0`。正式副本不是隔离测试副本。
 
@@ -30,9 +29,9 @@
 - 升级复制了 26 个替换文件和 43 个新增资源包，移除了 17 个 0.2.5 旧资源包。升级前 115 个文件保存在 `.tmps/dt-ai-client/backup-pre-026-20261231-220838`。
 - 游戏资产核对通过：测试副本与正式副本的 270 个非用户游戏文件哈希一致，差异数为 0。
 - Goldberg `steam_api64.dll`、`steam_settings`、`GSE Saves`、`UserData`、BepInEx 配置和 `ClientIsolation.dll` 均保持升级前内容。
-- 测试副本部署 `DT_Tools 0.2.6.2`，路径 `game/BepInEx/plugins/00_DT_Tools/DT_Tools.dll`，SHA-256 为 `F6B3FF9C20EB36E4A19C901D56B0F257E362A55218A4A9086FCE8B90FF4079DE`。该兼容构建不包含 `AiPlayers` 类型或 AI HTTP 接口，当前副本只承担 0.2.6 兼容测试。
+- 测试副本部署含 AiPlayers 的 `DT_Tools 0.2.6.2` 构建，路径 `game/BepInEx/plugins/00_DT_Tools/DT_Tools.dll`，SHA-256 为 `D7E034FA5B9E38AD99022E5978D21196E7C51418BF25289381AFD3C18CE6CC15`；旧的无 AI 构建备份在 `.tmps/dt-ai-client/backup-DT_Tools-pre-ai026-20270101-030043/DT_Tools.dll`。
 - 测试副本同步部署 `HideAndSeek 1.5.1`，SHA-256 为 `0FB41C2F01BDE96304D8C0D2A6A240BB771E0DAD0CA9BEC27AD5F535AE3ABF8D`；`ClueDetail 0.1.0`，SHA-256 为 `69C584831E6A55043A4006F563B61B96F96768FF68EF6043E53EA4FD7430DFD1`；WebUI 与旧依赖清单文件同步到当前正式副本版本。
-- 本文档更新时，测试副本没有游戏进程，中间层也未运行，端口 `3170`、`29450` 无监听。升级后尚未启动测试副本。
+- 已在 0.2.6.2 隔离副本用该构建启动过一次，主菜单下 `/api/ai/meta` 与 `/api/ai/state` 返回 200；未注册 AI、未进入对局。测试进程已关闭，中间层未运行。
 - 隔离副本的启动方式、端口、配置和重置说明位于 `.tmps/dt-ai-client/README.md`。
 
 ## 2. 总体结构
@@ -240,16 +239,12 @@ Node 侧 `HumanPacer` 默认配置：
 
 ### 3.8 照片与过去视
 
-当前实现包含两个独立渲染器：
-
-- `AiPhotoCapture`：在 `Detective` 阶段按 AI 公开位置，用独立 800×600 正交相机渲染当前场景；临时切换房间显示、光照、气泡和幽灵可见性，`finally` 中恢复。
-- `AiPastPhotoRenderer`：按该 AI 的时间线帧构建独立 staging，复刻设备、临时物、剪影和丢失帧；`forge=true` 时创建伪造剪影。
-
 0.2.6 兼容状态：
 
-- `AiPhotoCapture` 和 `AiPastPhotoRenderer` 仍直接引用 0.2.6 已删除的 `PlayerLight`、`Player.Light` 和 `DeviceManager.InitialStates`，当前无法对 0.2.6 程序集编译。
-- 0.2.6 的 `TimelinePastView` 已重构 `ShowPast`、剪影创建、伪造剪影、设备复刻、隐藏尸体和转场接口；当前过去视渲染实现不能直接迁移。
+- `AiPhotoCapture` 与 `AiPastPhotoRenderer` 当前只保留 `TryCapture` 入口，固定返回失败与“0.2.6 光照/时间线迁移未完成”的原因；旧渲染实现保存在提交 `abdb065`。
+- 0.2.6 删除了 `PlayerLight`、`Player.Light` 和 `DeviceManager.InitialStates`；世界光照改由 `RoomLights`/`WorldLighting` 按观察者计算，`TimelinePastView` 也重构了剪影、设备复刻与伪造剪影接口。
 - 0.2.6 的 `PhotoManager.CanEnterPhotoMode` 在侦探阶段增加了 `Managers.Timeline.Unlocked` 前置条件；时间线尚未解锁时不能进入拍照模式。
+- 因此侦探阶段的当前视野与过去视抓拍暂不可用；庭审阶段提交已有照片的路径仍保留。
 
 当前权限与预算：
 
@@ -260,8 +255,7 @@ Node 侧 `HumanPacer` 默认配置：
 
 当前未验证项：
 
-- `AiPhotoCapture` 文件自身注明 URP 下同步 `Camera.Render()` 未经实机验证。
-- `AiPastPhotoRenderer` 的过去视 staging、设备复刻、伪造剪影和恢复流程未完成实机验证。
+- 当前视野与过去视抓拍需在迁移后重新做 URP 离屏渲染与同帧参照验证。
 - `brain.js` 的 `decisionsToPlan` 对 `photo.forged=true` 返回 `photo_forge_unimplemented`。
 - `mcp.js` 的 `dttool_photo` 描述写明“伪造照片尚未实现，不接受 forged”。
 - 因此模组和 Node 之间对伪造照片的当前支持程度不一致：模组存在渲染与相册校验代码，主要计划/MCP 入口仍显式拒绝伪造照片。
@@ -506,19 +500,13 @@ CLI 子命令包含：`serve`、`mcp`、`register`、`list`、`remove`、`status
 
 ## 6. 测试与构建现状
 
-当前分支按 `0.2.5.1` 构建的结果：
+当前分支按 `0.2.6.2` 构建的结果：
 
-- `dotnet build src/DT_Tools.csproj -c Release -p:SkipWebUIBuild=true --nologo`：0 警告、0 错误。
+- `dotnet build src/DT_Tools.csproj -c Release --nologo -p:SkipWebUIBuild=true`：0 警告、0 错误。
 - `dotnet run --project tests/AiPlayers.Tests/AiPlayers.Tests.csproj -c Release --no-restore --nologo`：`PASS 31，FAIL 0`。
-- `npm test`（工作目录 `ai-player`，`node --test "tests/*.test.js"`）：180 项测试，`pass 180, fail 0`。
-
-目标游戏为 Steam 最新 `0.2.6` 程序集时的结果：
-
-- `fix/0.2.6-compat@cd061a0` 以 `-p:GameManaged="<Steam Managed>"` 重建：0 警告、0 错误；该分支不含 AI 玩家代码。
-- `feat/ai-player-bridge` 以相同游戏程序集重建失败，直接错误为 `AiPastPhotoRenderer.cs` 和 `AiPhotoCapture.cs` 找不到 `PlayerLight`，共 2 个编译错误。
-- 对当前 0.2.5.1 构建产物执行签名扫描，得到 14 项与 0.2.6 不兼容的引用。其中 8 项属于 `DarkInteract`、`DoorLockServer`、`IgnoreDarkness` 和 `SabotageButtonUnlock`，已由 `fix/0.2.6-compat` 处理；其余 6 项属于 AI 实现：`PlayerLight`、`Player.Light`、`DeviceManager.InitialStates`、`GameRoom.EraseSlotLimit`。
-- 正式副本和测试副本当前部署的 `DT_Tools 0.2.6.2` 与 `HideAndSeek 1.5.1` 对 Steam 最新程序集执行签名扫描，均为 `bad=0`。当前 `DT_Tools 0.2.6.2` 不包含 `AiPlayers` 类型或 AI HTTP 接口。
-- `npm test` 不依赖游戏程序集，对当前分支仍为 180 项通过；该结果不验证 0.2.6 下的运行时兼容性。
+- `node --test --test-isolation=none tests/*.test.js`（工作目录 `ai-player`）：203 项通过、0 失败。
+- 对 `src/bin/Release/netstandard2.1/DT_Tools.dll` 执行 `.tmps/compat-20261231/check-refs-sig.ps1`：`bad=0`。
+- `npm test` 不依赖游戏程序集；0.2.6 下的实机行为仍需按 §7、§8 验证。
 
 C# 纯逻辑测试覆盖：
 
@@ -573,14 +561,14 @@ Node 测试覆盖：
 - 5 个掉线 Dummy 在选角阶段不主动选择角色时，服务端仍通过倒计时完成选角。
 - 若在两名受控 AI 注册前先让 5 个 Dummy 全部准备，`HostSpectate` 会在 AI 上车前触发开局；本次重测采用“关闭自动开局、人员到齐后再准备 Dummy”的顺序。
 
-Steam 正式副本在 `2026-12-31 19:40` 完成游戏更新后运行 `0.2.6`，当前进程启动于 `21:53:43`，日志显示加载 `DT_Tools 0.2.6.2`、`HideAndSeek 1.5.1` 和 `ClueDetail 0.1.0`。隔离测试副本在 `22:08` 完成 0.2.6 文件升级，升级后未启动，0.2.6 下尚未执行实机测试。
+Steam 正式副本在 `2026-12-31 19:40` 完成游戏更新后运行 `0.2.6`，当前进程启动于 `21:53:43`，日志显示加载 `DT_Tools 0.2.6.2`、`HideAndSeek 1.5.1` 和 `ClueDetail 0.1.0`。隔离测试副本在 `22:08` 完成 0.2.6 文件升级；2027-01-01 已用含 AI 的新构建在 0.2.6.2 下完成主菜单冒烟，未进入对局。
 
 ## 8. 当前明确未完成或未验证的能力
 
-- 0.2.6 兼容迁移未完成：AI 分支尚未合并 `fix/0.2.6-compat`，且无法对 0.2.6 程序集编译。
-- 隔离测试副本当前部署无 AI 功能的 `DT_Tools 0.2.6.2`；原 `0.2.5.1` AI 测试模组备份在 `.tmps/dt-ai-client/backup-pre-026-20261231-220838`。在 AI 代码完成合并与迁移前，测试副本只能验证 0.2.6 兼容模组，不能注册 AI。
-- 照片与光照实现仍依赖已删除的 `PlayerLight`、`Player.Light` 和 `DeviceManager.InitialStates`；当前视野和过去视渲染未迁移到 0.2.6 的 `RoomLights`、`ViewDarkness` 与重构后的 `TimelinePastView`。
-- 时间线擦除实现未移除：`eraseSilhouette`、`EraseStack`、`EraseSlotLimit`、`eraseCooltime`、`EvTimelineErase` 和 `disruptTimeline` 均保留在 AI 代码、DTO 或策略中，但 0.2.6 服务端已删除擦除系统。
+- 0.2.6 兼容已恢复构建，但观察层仍使用 0.2.5 的亮区矩形与 234 像素暗区半径，尚未迁移到 `WorldLighting`、`RoomLights` 与新版受光判定。
+- 当前视野与过去视照片在当前分支固定返回不可用（见 §3.8）；需按新版 `TimelinePastView`、`RoomLights`/`WorldLighting` 与 `Timeline.Unlocked` 迁移后再开放。
+- 隔离测试副本已部署含 AI 的新构建并通过启动冒烟；尚未在 0.2.6.2 下注册 AI 进入对局。
+- 时间线擦除：`eraseSilhouette` 意图已固定返回失败；服务端已移除擦除系统，但 `AiHub`、`AiProtocol` 与 Node 策略中的部分擦除字段和 `disruptTimeline` 仍未清理。
 - 0.2.6 的普通场聊规则尚未接入 AI 发送路径；当前 `say` 在生存和调查阶段仍强制占用 `ChatDevice`。
 - 0.2.6 的断电暂停规则尚未进入任务等待和策略模型：冰机、配药台、充电器和蘑菇的处理 Tick 会在断电时暂停；Nintendo 开始和 Warp 交互在断电时被拒绝；`WarpTrick` 在断电时被拒绝。
 - 0.2.6 的 `S_ENDING_CAMERA.BlackIds/MastermindId` 及延迟进入 `TotalResult` 流程尚未接入自动整局跟踪。
@@ -1326,7 +1314,7 @@ Morse timing     37
 | 游戏进程重启 | 下一局重新创建 | 模组会话与观察不持久化 |
 | 热调整 | Node 策略/任务/证据模块可通过重启外部进程更新 | C# 执行层、协议、导航、渲染均需重新构建 DLL 并重启游戏 |
 | 0.2.6 兼容构建 | `fix/0.2.6-compat@cd061a0` 已适配游戏 0.2.6 并针对 Steam 最新程序集构建通过；正式副本和测试副本已部署 `DT_Tools 0.2.6.2` | 兼容提交尚未合并到 AI 分支；AI 照片、光照、擦除、聊天和断电定时尚未迁移 |
-| 工作区测试副本 | `.tmps/dt-ai-client/game` 已升级到 0.2.6，并同步正式副本的 0.2.6.2/1.5.1/0.1.0 兼容模组 | 部署的 `DT_Tools 0.2.6.2` 不含 AI 类型或 AI 接口；副本升级后尚未启动 |
+| 工作区测试副本 | `.tmps/dt-ai-client/game` 已升级到 0.2.6，并部署含 AiPlayers 的 DT_Tools 0.2.6.2 构建 | 旧的无 AI 构建已备份；0.2.6.2 主菜单冒烟通过（`/api/ai/meta`、`/api/ai/state` 返回 200），未进入对局 |
 
 ## 14. 主要入口文件
 
@@ -1346,4 +1334,3 @@ Morse timing     37
 - 自动整局：`ai-player/src/auto-round.js`、`auto-mission.js`
 - 测试：`ai-player/tests/`、`tests/AiPlayers.Tests/Program.cs`
 - 隔离测试副本说明：`.tmps/dt-ai-client/README.md`
-

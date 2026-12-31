@@ -28,13 +28,13 @@ DT_Tools/
 └── .gitignore
 ```
 
-当前实现分支为 `feat/ai-player-bridge`，从 `0.2.5.1` 的 `main` 建立；目录结构以上游 `src/` 布局为准。
+当前实现分支为 `feat/ai-player-bridge`，已并入 0.2.6 适配并使用 `0.2.6.2` 的 `Managed/` 程序集；目录结构以上游 `src/` 布局为准。
 
 ## 组件职责
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/DT_Tools.csproj` | 插件项目文件，`TargetFramework` 为 `netstandard2.1`，`AssemblyName` 为 `DT_Tools`，`Version` 为 `0.2.5.1`。引用 `Managed/` 下的 `Assembly-CSharp.dll`、`Google.Protobuf.dll`、`Unity.TextMeshPro.dll`、`UnityEngine.dll`、`UnityEngine.CoreModule.dll`、`DissonanceVoip.dll`、`UnityEngine.ImageConversionModule.dll`、`UnityEngine.Physics2DModule.dll`、`UnityEngine.UI.dll`、`UnityEngine.AudioModule.dll`、`UnityEngine.VideoModule.dll`、`UnityEngine.UIModule.dll`、`UnityEngine.IMGUIModule.dll`、`UnityEngine.InputLegacyModule.dll`、`UnityEngine.TextRenderingModule.dll`、`UnityEngine.UnityWebRequestModule.dll`、`UnityEngine.UnityWebRequestAudioModule.dll`、`com.rlabrecque.steamworks.net.dll`、`Newtonsoft.Json.dll`、`spine-csharp.dll`、`spine-unity.dll`；`System.Drawing.dll` 以 `GameDrawing` 别名引用。内嵌 `Features/SitOnChairs/data/` 的 7 个数据文件并在构建前校验存在性。`BuildWebUI` 目标在构建前用 `npm ci` 与 `npm run build` 把 `webui/` 输出到 `src/WebUI/`，`DT_CopyWebUI` 在构建后复制到输出目录 `WebUI/`。`PackageReference` 为 `BepInEx.Analyzers`、`BepInEx.Core`、`BepInEx.PluginInfoProps`、`HarmonyX`。 |
+| `src/DT_Tools.csproj` | 插件项目文件，`TargetFramework` 为 `netstandard2.1`，`AssemblyName` 为 `DT_Tools`，`Version` 为 `0.2.6.2`。引用 `Managed/` 下的 `Assembly-CSharp.dll`、`Google.Protobuf.dll`、`Unity.TextMeshPro.dll`、`UnityEngine.dll`、`UnityEngine.CoreModule.dll`、`DissonanceVoip.dll`、`UnityEngine.ImageConversionModule.dll`、`UnityEngine.Physics2DModule.dll`、`UnityEngine.UI.dll`、`UnityEngine.AudioModule.dll`、`UnityEngine.VideoModule.dll`、`UnityEngine.UIModule.dll`、`UnityEngine.IMGUIModule.dll`、`UnityEngine.InputLegacyModule.dll`、`UnityEngine.TextRenderingModule.dll`、`UnityEngine.UnityWebRequestModule.dll`、`UnityEngine.UnityWebRequestAudioModule.dll`、`com.rlabrecque.steamworks.net.dll`、`Newtonsoft.Json.dll`、`spine-csharp.dll`、`spine-unity.dll`；`System.Drawing.dll` 以 `GameDrawing` 别名引用。内嵌 `Features/SitOnChairs/data/` 的 7 个数据文件并在构建前校验存在性。`BuildWebUI` 目标在构建前用 `npm ci` 与 `npm run build` 把 `webui/` 输出到 `src/WebUI/`，`DT_CopyWebUI` 在构建后复制到输出目录 `WebUI/`。`PackageReference` 为 `BepInEx.Analyzers`、`BepInEx.Core`、`BepInEx.PluginInfoProps`、`HarmonyX`。 |
 | `src/Plugin.cs` | BepInEx 入口，初始化配置目录与协程宿主，调用 `Engine.Load` 加载核心链并调用 `CommandRegistry.Load()` 注册命令；随后启动 `AutomationRunner`、`WebConsole` 与 MCP 桥接，三者各自按配置开关决定是否启动；订阅 `Application.quitting` 在退出时调用 `GamepadService.Stop`。 |
 | `src/Log.cs` | 标签化日志写入，维护全局与按标签的环形缓冲。 |
 | `src/Core/Engine/` | `Engine` 负责声明发现、配置绑定与补丁挂载；`FeatureLoader` 负责反射发现、Harmony 挂载与 Enabled 回调。 |
@@ -76,7 +76,7 @@ DT_Tools/
 | `ai-player/src/auto-round.js` | 自动整局驱动：校验或注册假人、设置自动任务策略、跟踪阶段与任务进度至本局结束。 |
 | `ai-player/src/mission-adapters.js` | 任务适配层：把搬运、固定顺序、无序配对、蜡烛状态向量和矿机颜色步骤展开为普通意图；长短链按当前来源与目标实例动态判定。 |
 | `docs/AI玩家中间层.md` | AI 中间层的分层边界、观察过滤、任务、空间点、资源与接口说明。 |
-| `tests/AiPlayers.Tests/` | 无游戏依赖的 C# 纯逻辑测试，共 30 项，覆盖移动限速、Morse 时长、整图物理净空、斜向擦角、门状态变化、点位校验与时间线规则。 |
+| `tests/AiPlayers.Tests/` | 无游戏依赖的 C# 纯逻辑测试，共 31 项，覆盖移动限速、Morse 时长、整图物理净空、斜向擦角、门状态变化、点位校验与时间线规则。 |
 | `src/NuGet.Config` | NuGet 源指向 YumeHatsuyuki 镜像。 |
 | `Managed/` | 存放游戏原始托管程序集，共 167 个 dll，约 48.85 MB。 |
 | `libs/` | 预留第三方依赖库目录，当前只有 `.gitkeep`。 |
