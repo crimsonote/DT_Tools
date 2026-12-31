@@ -81,6 +81,12 @@ namespace DT_Tools.Features.SpectatorJoin
                 s_ENTER_GAME.Success = false;
                 s_ENTER_GAME.Name = "ErrorKicked";
             }
+            else if (SteamBanGuard.IsListed(session.SteamId.m_SteamID))
+            {
+                // 0.2.6 原版新增：Steam 封禁名单（排行榜分发 + 票据校验）拦截
+                s_ENTER_GAME.Success = false;
+                s_ENTER_GAME.Name = "ErrorSteamBanned";
+            }
             else if (hasRemnant && !reclaimDummy)
             {
                 s_ENTER_GAME.Success = false;
