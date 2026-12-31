@@ -91,7 +91,7 @@ DT_Tools/
 | `.github/workflows/build.yml`、`.github/workflows/release.yml` | 已跟踪 |
 | `.gitignore`、`LICENSE` | 已跟踪 |
 | `src/DT_Tools.csproj`、`src/Plugin.cs`、`src/Log.cs`、`src/Core/` 下 20 个源文件、`src/NuGet.Config` | 已跟踪 |
-| `src/Features/` 下 110 个目录、365 个源文件 | 已跟踪 |
+| `src/Features/` 下 112 个目录、370 个源文件 | 已跟踪 |
 | `src/Commands/` 下 44 个目录与 7 个基础设施文件、共 154 个源文件 | 已跟踪 |
 | `src/Automation/` 下 22 个源文件 | 已跟踪 |
 | `src/WebConsole/` 下 40 个源文件 | 已跟踪 |
