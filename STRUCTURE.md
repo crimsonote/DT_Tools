@@ -10,15 +10,17 @@ DT_Tools/
 ├── Managed/               游戏原始托管程序集（167 个 dll）
 ├── libs/                  第三方依赖库（当前仅有 .gitkeep）
 ├── skills/                adhd-ste、occam-razor、untrusted-input-security
+├── ai-player/             独立 Node.js 20 中间层（零运行时依赖）
 ├── src/                   插件项目、核心、功能、命令、自动化与控制台
 │   ├── Core/              Engine、配置、特性、日志、路径与协程宿主
 │   ├── Features/          110 个功能目录、365 个源文件
 │   ├── Commands/          44 个命令目录与 7 个基础设施文件、共 56 条命令
 │   ├── Automation/        4 个自动化模块与宿主、驱动，共 22 个源文件
-│   ├── WebConsole/        HTTP/WebSocket 控制台与 MCP 桥接，共 40 个源文件
-│   ├── Game/              游戏侧封装、Gamepad/ 与 WebTablet/
+│   ├── WebConsole/        HTTP/WebSocket 控制台、MCP 桥接与 AiApi
+│   ├── Game/              游戏侧封装、AiPlayers/、Gamepad/ 与 WebTablet/
 │   └── WebUI/             WebUI 构建产物（构建生成，已被忽略）
 ├── tests/tools/           开发辅助工具
+├── tests/AiPlayers.Tests/ AI 整图物理净空、守卫与时间线纯逻辑测试
 ├── docs/                 本地机制文档（观战者机制.md）
 ├── webui/                 WebUI 源码（Vite + Vue 3，122 个文件）
 ├── AGENTS.md
@@ -26,7 +28,7 @@ DT_Tools/
 └── .gitignore
 ```
 
-本分支 `merge/upstream-0.2.3` 是本地部署线与上游 `main` 的功能合并；目录结构以上游 `src/` 布局为准。
+当前实现分支为 `feat/ai-player-bridge`，从 `0.2.5.1` 的 `main` 建立；目录结构以上游 `src/` 布局为准。
 
 ## 组件职责
 
@@ -57,15 +59,31 @@ DT_Tools/
 | `src/Commands/` | 命令层：`CommandRegistry`、`CommandContext`、`CommandResult`、`CommandTokenizer`、`DeferredCompletion`、`ICommand`、`AudioSourceArgs` 七个基础设施文件，以及 44 个命令目录、共 56 条命令。 |
 | `src/Automation/` | 自动化子系统：`AutomationHost` 总开关与 `AutomationRunner` 每帧驱动，`AutoAcquireWeapon`、`AutoPickCharacter`、`AutoReady`、`AutoSpawnPoint` 四个模块，共 22 个源文件。 |
 | `src/WebConsole/` | WebConsole 子系统：HTTP/WebSocket 服务器、鉴权、静态文件、更新服务，`Api/` 下 16 个接口实现，`Mcp/` 下 MCP 桥接与 5 个工具，共 40 个源文件。 |
+| `src/WebConsole/Api/AiApi.cs` | AI 玩家 HTTP 面：合法观察、导航图、时间线、控制、意图、点位校验；写操作统一经 `WebConsole.RunOnMain`。 |
 | `src/WebUI/` | WebUI 构建产物目录，由 `npm run build` 生成，部署到插件目录的 `WebUI/`；不纳入版本库。 |
 | `src/Game/` | 游戏侧访问封装：26 个通用辅助类、`Gamepad/` 手柄输入子系统 19 个文件与 `WebTablet/` 平板数据层 5 个文件。 |
 | `src/Game/WebTablet/` | 平板数据层：快照模型、缓存存储、对象读取、头像映射与文案格式化。 |
+| `src/Game/AiPlayers/` | 游戏内 AI 桥接：合成普通玩家会话、合法观察过滤、物理替身移动、交互执行、自定义点校验与控制器心跳租约。 |
+| `src/Game/AiPlayers/AiPhysicsGeometry.cs` | AI 物理几何唯一定义：从真实角色碰撞体生成带安全边的碰撞盒、碰撞层掩码与静态阻挡判定。 |
+| `src/Game/AiPlayers/AiInteractionTiming.cs` | 原版客户端交互流程的纯逻辑时长模型，当前用于生成 Morse 从开始到提交约 10±5 秒的总耗时。 |
+| `src/Game/AiPlayers/AiPhysicalNavigator.cs` | 按整张地图和真实 `Physics2D` 碰撞体建立角色净空网格，一次规划完整路线，并按完整净空盒连续复核路径段与门状态变化。 |
+| `ai-player/` | 独立 Node.js 中间层：世界模型、路由、策略、会议推理、异步任务、软资源租约、空间点、不在场证明、自动任务补发、整局驱动、MCP 与 HTTP 服务；不引用游戏程序集。 |
+| `ai-player/src/policies.js` | 个人策略根据连续可见的位置和导航耗时估计单次交互任务的竞争情况。路由可返回预计耗时、普通门边和特殊通行标志。 |
+| `ai-player/src/core.js` | 调度器根据任务面板、清除事件和设备交互条件撤销失效路线。单次交互任务反复穿越同一扇门时，调度器暂缓该设备并请求刷新导航图。 |
+| `ai-player/src/witness.js` | 每个会话保存本局个人目击。视图的 `witness` 字段向模型和庭审提供亲见片段与同行迹象。庭审将同行迹象用于追问，不计入投票权重。 |
+| `ai-player/src/tasks.js` | 任务候选的 `timing` 字段区分预估路程、本人操作、完成前等待与清除后生产。目录中的完成留痕标记不能代替游戏线索。 |
+| `ai-player/src/auto-mission.js` | 测试局任务补发器：读取 `taskCoverage().auto`、公开 `progressMissionTypes` 与实时设备状态，仅无当前可执行受支持任务时随机通过 `/api/run` 调用 `givemission`，带请求互斥、观察确认和失败冷却。 |
+| `ai-player/src/auto-round.js` | 自动整局驱动：校验或注册假人、设置自动任务策略、跟踪阶段与任务进度至本局结束。 |
+| `ai-player/src/mission-adapters.js` | 任务适配层：把搬运、固定顺序、无序配对、蜡烛状态向量和矿机颜色步骤展开为普通意图；长短链按当前来源与目标实例动态判定。 |
+| `docs/AI玩家中间层.md` | AI 中间层的分层边界、观察过滤、任务、空间点、资源与接口说明。 |
+| `tests/AiPlayers.Tests/` | 无游戏依赖的 C# 纯逻辑测试，共 30 项，覆盖移动限速、Morse 时长、整图物理净空、斜向擦角、门状态变化、点位校验与时间线规则。 |
 | `src/NuGet.Config` | NuGet 源指向 YumeHatsuyuki 镜像。 |
 | `Managed/` | 存放游戏原始托管程序集，共 167 个 dll，约 48.85 MB。 |
 | `libs/` | 预留第三方依赖库目录，当前只有 `.gitkeep`。 |
 | `webui/` | WebUI 源码：Vite + Vue 3，包含 109 个 `src/` 文件、8 个 `public/` 文件与构建配置，构建输出到 `src/WebUI/`。 |
 | `skills/` | 指令文件目录，包含 `adhd-ste`、`occam-razor`、`untrusted-input-security` 三个 `SKILL.md`。 |
 | `tests/tools/mcp-verify.ps1` | 验证游戏内 MCP 桥接的 PowerShell 脚本，覆盖 initialize、tools/list、工具调用、错误路径与鉴权。 |
+| `tests/tools/auto_white_win.py` | Python 独立脚本：通过 DT_Tools MCP 按间隔轮询对局状态，本局存在黑方且存活黑方为 0 时调用 `end_game white`，常驻监控下一局；仅连接房主侧 MCP 时生效。 |
 | `tests/tools/nextmusic-dl.mjs` | Node.js 脚本，从 nextmusic 接口按音质参数下载音频文件。 |
 | `tests/tools/suggest-tags/` | `net7.0` 控制台工具，`PackageReference` 为 `Microsoft.CodeAnalysis.CSharp` 5.9.0，`NuGet.Config` 指向 YumeHatsuyuki 镜像。程序按旧布局读取 `DT_Tools/DT_Tools.csproj` 与 `tools/suggest-tags/game-map.json`，该路径与新布局不一致。 |
 | `.github/workflows/build.yml` | 在 `main` 与版本分支上配置 .NET 与 Node，构建 `src/DT_Tools.csproj`（含 `webui/` 前端构建），上传 `DT_Tools.dll` 与 `WebUI/`。 |
@@ -81,6 +99,8 @@ DT_Tools/
 - `Managed/` 与 `libs/` 不被任何工作流直接使用。
 - `.github/workflows/` 依赖 `src/DT_Tools.csproj`、`webui/package-lock.json` 及其构建产物路径。
 - `tests/tools/` 独立于插件构建，工作流不构建该目录。
+- `ai-player/` 只通过本地回环 HTTP 连接 `WebConsole` 的 `/api/ai/*` 接口；模组不引用 Node 程序，Node 中间层不引用游戏程序集。
+- `ai-player/` 不保存或读取房主真值；多 AI 的世界模型隔离，`ResourceBroker` 只共享身体冲突与短期资源租约。
 - `skills/` 与 `AGENTS.md` 是指令文件，不参与构建。
 
 ## 版本库状态
@@ -99,11 +119,14 @@ DT_Tools/
 | `webui/` 下 122 个文件（含 `node_modules/` 被忽略） | 已跟踪 |
 | `src/WebUI/` | 构建产物，已忽略 |
 | `libs/.gitkeep` | 已跟踪 |
-| `tests/tools/` 下 6 个文件 | 已跟踪 |
+| `tests/tools/` 下 7 个文件 | 已跟踪 |
 | `Managed/` 下 167 个 dll | 已跟踪 |
 | `AGENTS.md` | 已跟踪 |
 | `skills/` 下 3 个 `SKILL.md` | 已跟踪 |
+| `ai-player/` | 独立 Node.js 中间层源码与测试 |
+| `src/Game/AiPlayers/`、`src/WebConsole/Api/AiApi.cs` | 游戏内 AI 桥接与 HTTP 接口 |
+| `tests/AiPlayers.Tests/` | C# 纯逻辑测试 |
 
-`.gitignore` 规则为 `src/bin/`、`src/obj/`、`src/WebUI/`。这些目录是本地构建产物，已被忽略；`webui/node_modules/` 由 `webui/.gitignore` 忽略。
+`.gitignore` 规则包含 `src/bin/`、`src/obj/`、`src/WebUI/`、`tests/**/bin/`、`tests/**/obj/`、`webui/node_modules/` 与 `ai-player/node_modules/`。这些目录是本地构建产物或依赖缓存，不进入版本库。
 
-当前分支为 `merge/upstream-0.2.3`。
+当前分支为 `feat/ai-player-bridge`。

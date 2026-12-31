@@ -1,4 +1,4 @@
-// 作用：提供 HTTP 监听、请求分发与响应写入；不负责路由匹配与鉴权。
+﻿// 作用：提供 HTTP 监听、请求分发与响应写入；不负责路由匹配与鉴权。
 using System;
 using System.IO;
 using System.Net;
@@ -145,7 +145,10 @@ namespace DT_Tools.WebConsole
 
         public static string ReadBody(HttpListenerRequest req, long maxBytes = BodyLimit.Default)
         {
-            return BodyLimit.ReadLimited(req.InputStream, req.ContentEncoding, maxBytes, req.ContentLength64);
+            // WebConsole 的 JSON/文本请求统一按 UTF-8 解码。Mono 的 HttpListener 在
+            // Windows 中文环境下会把无 BOM 的 UTF-8 按系统代码页（GBK）解码，导致中文
+            // 昵称变成乱码；不能依赖 req.ContentEncoding 的默认值。
+            return BodyLimit.ReadLimited(req.InputStream, Encoding.UTF8, maxBytes, req.ContentLength64);
         }
 
         public static void WriteJson(HttpListenerResponse resp, object dto)

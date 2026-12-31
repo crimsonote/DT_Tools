@@ -1,4 +1,4 @@
-// 作用：承载 WebConsole 的启动、路由注册与主线程命令执行；不负责具体 API 处理与静态文件读取。
+﻿// 作用：承载 WebConsole 的启动、路由注册与主线程命令执行；不负责具体 API 处理与静态文件读取。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -179,6 +179,15 @@ namespace DT_Tools.WebConsole
             router.Add("POST", "/api/dummy/remove", Api.DummyApi.HandleRemove);
             router.Add("POST", "/api/dummy/ready", Api.DummyApi.HandleReady);
             router.Add("POST", "/api/dummy/pick", Api.DummyApi.HandlePick);
+            router.Add("GET", "/api/ai/state", Api.AiApi.HandleState);
+            router.Add("GET", "/api/ai/events", Api.AiApi.HandleEvents);
+            router.Add("GET", "/api/ai/meta", Api.AiApi.HandleMeta);
+            router.Add("GET", "/api/ai/photo", Api.AiApi.HandlePhoto);
+            router.Add("GET", "/api/ai/nav", Api.AiApi.HandleNav);
+            router.Add("GET", "/api/ai/timeline", Api.AiApi.HandleTimeline);
+            router.Add("POST", "/api/ai/validate-point", Api.AiApi.HandleValidatePoint);
+            router.Add("POST", "/api/ai/control", Api.AiApi.HandleControl);
+            router.Add("POST", "/api/ai/intent", Api.AiApi.HandleIntent);
             router.Add("GET", "/api/meta", Api.SystemApi.HandleMeta);
             router.Add("POST", "/api/game/exit", Api.SystemApi.HandleExit);
 

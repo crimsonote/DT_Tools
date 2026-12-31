@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Game\AiPlayers\AiGuard.cs" Link="AiGuard.cs" />
+    <Compile Include="..\..\src\Game\AiPlayers\AiGrid.cs" Link="AiGrid.cs" />
+    <Compile Include="..\..\src\Game\AiPlayers\AiFineGrid.cs" Link="AiFineGrid.cs" />
+    <Compile Include="..\..\src\Game\AiPlayers\AiInteractionTiming.cs" Link="AiInteractionTiming.cs" />
+    <Compile Include="..\..\src\Game\AiPlayers\AiTimelineRules.cs" Link="AiTimelineRules.cs" />
+  </ItemGroup>
+</Project>

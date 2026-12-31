@@ -1,0 +1,917 @@
+{
+  "schemaVersion": 1,
+  "gameVersion": "0.2.5",
+  "purpose": "原版任务目录、服务端计时、门/传送门/柜子导航边与留痕属性；供 AI 玩家中间层规划器使用。",
+  "source": {
+    "decompiled": "0.2.5 反编译源码；evidence 中的路径与行号均指该源码（工作区目录 .tmps/decomp/025）",
+    "missionData": "游戏 StreamingAssets school_data 的 MissionData TextAsset；0.2.5 实查任务表 31 条",
+    "missionTableDump": ".tmps/mission_table.txt（dump_mission_table.py 解包，已在 0.2.5 游戏数据复核）",
+    "note": "坐标与房间拓扑不在本文件；导航边描述设备行为、成本与留痕，不包含具体地图路径。"
+  },
+  "conventions": {
+    "secondsUnit": "服务端 SurviveTime tick（约 1 Hz；TimeManager.PushSurvivalJob(secondAfter) 以 SurviveTime+secondAfter 计）",
+    "serverWaitSeconds": "任务完成前必须等的固定服务端秒数；0 表示交互即判定。null 表示没有固定时长（小游戏/移动积累）。",
+    "postClearWaitSeconds": "任务清除后到下一环节产物可用的固定秒数；不是本任务本身的完成耗时。",
+    "costSeconds": "一次导航动作在服务端的耗时（不含走位）；openSeconds 是门保持可通行的时间窗。",
+    "noClientCompletionPacket": "任务完成只能是服务端判定（交互包或计时器），客户端不得发送伪造的完成通知；C_COMPLETE_PACKET 只属于转场/回放门闩（Server.Game/HostPacketHandler.cs:81-87）。",
+    "queuedByDefault": "shouldEnqueue=true 的任务会进入 MissionList 随机池；false 的只作为前置/后续链启动。"
+  },
+  "categories": {
+    "singleE": "一次交互即完成（可能需要先获取指定物品）。",
+    "multiInteract": "同一设备/多台设备上多次交互或提交多个物品。",
+    "waitThenInteract": "必须等待服务端计时器到达目标状态后再交互。",
+    "movement": "靠移动/奔跑累积进度，固定时长取决于走位或奔跑。",
+    "minigame": "需要小游戏/输入序列（方向键、连续 E、UI 成功包）。",
+    "clientTimedE": "服务端一次交互即清除，但正常客户端必须先完成有最短时长的本地交互流程。",
+    "unimplemented": "0.2.5 枚举仍有该值，但运行期任务表不会入队且没有任何 Start/Clear 代码路径。"
+  },
+  "summary": {
+    "singleE": [7, 10, 11, 12, 13, 17, 18, 20, 21, 22, 23, 25, 26, 27, 30, 36],
+    "multiInteract": [2, 3, 4, 6, 15, 28, 35],
+    "waitThenInteract": [14],
+    "movement": [16],
+    "minigame": [1, 8, 34, 40],
+    "clientTimedE": [37],
+    "unimplemented": [31],
+    "fixedWaits": [
+      { "mission": 14, "seconds": 20, "phase": "beforeCompletion", "produces": 1028, "note": "冰机 StateList[2] 从 0 计到 20" },
+      { "mission": 2, "seconds": 5, "phase": "afterClear", "produces": 1025, "note": "Compounder 处理" },
+      { "mission": 23, "seconds": 10, "phase": "afterClear", "produces": 1015, "note": "Charger 充完才能取出" },
+      { "mission": 28, "seconds": 7, "phase": "afterClear", "produces": 1026, "note": "Mushroom 处理" },
+      { "mission": 30, "seconds": 30, "phase": "afterClear", "produces": 1030, "note": "Alchemist 两段各 15 秒" }
+    ],
+    "dynamicWaits": [
+      { "mission": 40, "seconds": [3, 10], "note": "钓鱼每次咬钩等待随机 3-10 秒；错过 Bite 重来" },
+      { "mission": 16, "seconds": null, "note": "移动累积 Hand.Value 到 24：奔跑约 12 tick、步行约 24 tick（不含走位）" }
+    ],
+    "navigationMatrix": [
+      { "id": "door.normal", "costSeconds": 0, "openSeconds": null, "cooldownSeconds": 1, "leavesTrace": false },
+      { "id": "door.operating", "costSeconds": 0, "openSeconds": 5, "cooldownSeconds": 5, "leavesTrace": true },
+      { "id": "door.automatic", "costSeconds": 0, "openSeconds": 3, "cooldownSeconds": 3, "leavesTrace": true },
+      { "id": "portal.teleportLever", "costSeconds": 0, "openSeconds": null, "cooldownSeconds": 0, "leavesTrace": true },
+      { "id": "portal.warp", "costSeconds": 0, "openSeconds": null, "cooldownSeconds": 0, "leavesTrace": true },
+      { "id": "cabinet.enter", "costSeconds": 0, "openSeconds": null, "cooldownSeconds": 0, "leavesTrace": false },
+      { "id": "cabinet.exit", "costSeconds": 0, "openSeconds": null, "cooldownSeconds": 0, "leavesTrace": false },
+      { "id": "cabinet.mindControlWarp", "costSeconds": 0, "openSeconds": null, "cooldownSeconds": 0, "leavesTrace": false }
+    ]
+  },
+  "actionCosts": {
+    "interactPressSeconds": 0,
+    "interactHoldSeconds": 0.6,
+    "interactHoldDrainSeconds": 0.2,
+    "interactHoldRefireDelaySeconds": 1.0,
+    "serverInteractLockSeconds": 0.5,
+    "normalDoorPerPlayerCooldownSeconds": 1.0,
+    "scanCastSeconds": 2.0,
+    "reportCorpseHoldSeconds": 0.6,
+    "evidence": [
+      "InteractHold.cs:5-11（0.6s 长按、0.2s 衰减、触发后 1s 内不重发）",
+      "Server.Game/Device.cs:41（默认 InteractLockMilisecond=500）",
+      "Server.Game/Player.cs:573-580（LockInteract(milisecond)）",
+      "Server.Game/Door.cs:45-59（1s/玩家门冷却）",
+      "DeviceBase.cs:669-684（StartScanning(2f) 后才发 C_SCAN_DEVICE）",
+      "Corpse.cs:358-361（Survive 下报尸体为长按交互）"
+    ]
+  },
+  "executionModels": {
+    "sourceVersion": "0.2.5",
+    "principles": [
+      "S_MISSION_CLEAR 是唯一可靠的完成确认，任务清除与延时产物可用必须分开建模",
+      "后台等待不占住 AI 身体；等待期间继续执行其他无冲突任务",
+      "任务和资源是全局共享的，每次动作前必须重新核对公开状态",
+      "客户端权威小游戏不得暴露原始成功标志，必须由模组按真实阶段和输入驱动"
+    ],
+    "templates": {
+      "singleInteract": {
+        "tasks": [1, 10, 12, 13, 37],
+        "steps": ["核实前置状态", "前往接近点", "确认交互提示", "交互", "等待 S_MISSION_CLEAR"]
+      },
+      "itemHandoff": {
+        "tasks": [11, 17, 18, 20, 21, 22, 25, 26, 27, 36],
+        "steps": ["找到真实任务物品", "确认空手或目标物品", "取物", "核对 HandItemId", "交付", "等待完成事件"]
+      },
+      "multiDeliver": {
+        "tasks": [2, 3, 4, 6, 7, 15, 28, 30, 35],
+        "steps": ["逐件准备资源", "逐次交付或操作", "核对设备状态与交互锁", "处理固定等待", "确认清除"]
+      },
+      "triggerWaitCollect": {
+        "tasks": [2, 14, 20, 21, 23, 28, 30],
+        "steps": ["触发后台处理", "释放身体与租约", "等待状态或产物", "恢复领取", "验证产物"]
+      },
+      "movementAccumulate": {
+        "tasks": [16],
+        "steps": ["取得 1039", "保持手持并完成真实移动积累", "确认 1040 与清除"]
+      },
+      "minigame": {
+        "tasks": [1, 8, 34, 40],
+        "steps": ["进入真实玩法状态", "按阶段与最短时间驱动输入", "等待服务端清除"]
+      },
+      "chainSync": {
+        "tasks": [1, 3, 11, 12, 13, 15, 16, 18, 20, 21, 22, 23, 25, 26, 27, 28, 30, 35],
+        "steps": ["监听全局 S_MISSION_CLEAR", "按 CompleterId 判断归属", "同步 NextType 与 WaitMissionTypes", "取消已失效的本地步骤"]
+      }
+    },
+    "deadTasks": [31]
+  },
+  "missions": [
+    {
+      "type": 1,
+      "enum": "ScSurgery",
+      "name": "手术实习",
+      "point": 5,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "minigame",
+      "steps": [
+        { "kind": "interact", "device": "SurgeryMission", "packet": "C_INTERACT_MISSION", "requires": "StateList[0]==2 && MissionType>0" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "服务端在 StateList[0]==2 时清除，但正常客户端必须先完成 UI_SurgeryPopup 的缝合轨迹小游戏，再延迟 1 秒发送 C_INTERACT_MISSION；不能直接按一次 E。",
+      "evidence": ["Server.Game/Mission.cs:97-118", "Mission.cs:160-165", "UI_SurgeryPopup.cs:144-233"]
+    },
+    {
+      "type": 2,
+      "enum": "ScMakeSpray",
+      "name": "制造杀菌喷雾",
+      "point": 4,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 20,
+      "category": "multiInteract",
+      "steps": [
+        { "kind": "interact", "device": "Compounder", "packet": "C_INTERACT_CANCER", "field": "Index(0|1)", "requires": "手持物品等于 StateList[4] 或 StateList[5] 中尚未放入的那一种花（FLOWER_ITEM_LIST: 1021-1024）", "count": 2 }
+      ],
+      "waits": [
+        { "seconds": 5, "phase": "afterClear", "effect": "在 StorageSpray 生成 1025", "evidence": "Server.Game/Cancer.cs:10,100-125" }
+      ],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 5,
+      "traceOnCompletion": true,
+      "note": "第二次放对花时立即 ClearMission(ScMakeSpray)，随后 5 秒 TickCompounder 才把 StateList[1] 置 3 并生成喷雾 1025；NextType=20 在清除时立即启动，但要等 1025 才能完成 20。",
+      "evidence": ["Server.Game/Cancer.cs:38-98", "Server.Game/Cancer.cs:100-125", "Server.Game/MissionManager.cs:852-857"]
+    },
+    {
+      "type": 3,
+      "enum": "ScMiner",
+      "name": "启动采矿机",
+      "point": 4,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "multiInteract",
+      "steps": [
+        { "kind": "interact", "device": "Miner", "packet": "C_INTERACT_MINER", "requires": "StateList[0]!=0 && StateList[1]==5 && MissionType>0", "count": 2, "note": "第一次拉杆把 StateList[2] 0→1；第二次拉杆带上 Color，必须等于 StateList[3] 的目标色才 ClearMission(ScMiner)。" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "由 ScBatteryMiner(25) 的 NextType 在电池放入后启动（Start_ScMiner 找 StateList[0]==1 的矿机）；需要 C_INTERACT_MINER.Color 字段。",
+      "evidence": ["Server.Game/Miner.cs:19-73", "Server.Game/Miner.cs:81-91", "Server.Game/MissionManager.cs:890-893"]
+    },
+    {
+      "type": 4,
+      "enum": "ScCandle",
+      "name": "超自然现象控制",
+      "point": 7,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "multiInteract",
+      "steps": [
+        { "kind": "interact", "device": "Occult(candle)", "packet": "C_INTERACT_OCCULT", "count": ">=6", "note": "每按一次 E 蜡烛在 0→1→2→1 间切换；需要让 6 根蜡烛的 State 与 OccultBookHintList 对应（随机 3 个 1、3 个 2）。全部相同时最后那次交互触发 ClearMission。" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "提示序列每局随机，必须读取设备状态/书本线索来规划；每次翻蜡烛都 RecordLastUsingPlayer。",
+      "evidence": ["Server.Game/Occult.cs:88-141", "Server.Game/MissionManager.cs:1087-1113"]
+    },
+    {
+      "type": 6,
+      "enum": "ScCollector",
+      "name": "能源收集",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "multiInteract",
+      "steps": [
+        { "kind": "interact", "device": "Collector", "packet": "C_INTERACT_COLLECTOR", "requires": "手持 1032(蓝)/1033(绿)/1034(红) 且属于本局 _requiredList", "count": 3 }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "3 个矿物需求由 StartMission 随机生成并排序（可重复）；交满 3 个后 ClearMission。",
+      "evidence": ["Server.Game/Collector.cs:27-95"]
+    },
+    {
+      "type": 7,
+      "enum": "ScMineralCraft",
+      "name": "能源加工",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 8,
+      "category": "clientTimedE",
+      "steps": [
+        { "kind": "interact", "device": "Craft", "packet": "C_INTERACT_CRAFT", "requires": "手持 _requiredItem（1032-1034 中随机一种，等于 StateList[0]）" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "NextType=8 立即启动高级加工小游戏。",
+      "evidence": ["Server.Game/Craft.cs:32-58", "Server.Game/MissionManager.cs:868-871"]
+    },
+    {
+      "type": 8,
+      "enum": "ScCraft",
+      "name": "能源加工",
+      "point": 5,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "minigame",
+      "steps": [
+        { "kind": "minigame", "device": "Craft", "packet": "C_HANDLE_CRAFT", "requires": "IsSuccess==true", "note": "客户端 UI_CraftPopup 完成后发送；服务端 HandleEvent 判定。" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": null,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "固定时长取决于小游戏操作，无服务端计时器。",
+      "evidence": ["Server.Game/Craft.cs:60-83", "UI_CraftPopup.cs:194,212"]
+    },
+    {
+      "type": 10,
+      "enum": "ScMicroscope",
+      "name": "采集变异数据",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "Sample(subtype=1, microscope)", "packet": "C_INTERACT_SAMPLE" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "一次 E 立即完成。",
+      "evidence": ["Server.Game/Sample.cs:90-108"]
+    },
+    {
+      "type": 11,
+      "enum": "ScBookRune",
+      "name": "基础术式研究",
+      "point": 2,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 12,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "RuneStand", "packet": "C_INTERACT_RUNE", "requires": "手持物品等于 StateList[4]（1051/1052 随机其一）" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "目标书由 Start_ScBookRune 插入 StorageBook；NextType=12 立即启动。",
+      "evidence": ["Server.Game/Rune.cs:49-63", "Server.Game/Rune.cs:96-120"]
+    },
+    {
+      "type": 12,
+      "enum": "ScRune",
+      "name": "基础术式研究",
+      "point": 7,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "RuneStand", "packet": "C_INTERACT_RUNE", "requires": "StateList[1]!=0 && MissionType>0" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "继 11 之后对同一 RuneStand 再按一次 E。",
+      "evidence": ["Server.Game/Rune.cs:64-85", "Server.Game/MissionManager.cs:920-927"]
+    },
+    {
+      "type": 13,
+      "enum": "ScWarp",
+      "name": "激活黑洞",
+      "point": 7,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "WarpScience", "packet": "C_INTERACT_WARP", "requires": "StateList[0]!=0 && StateList[2]==1 && MissionType>0" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": false,
+      "note": "该分支只把 StateList[1] 置 1、MissionType 清 0 并 ClearMission(ScWarp)，不调用 RecordLastUsingPlayer；此前的 26 插电池已经在同设备 Record，之后真正传送（StateList[1]==1 分支）也会 Record。",
+      "evidence": ["Server.Game/Warp.cs:114-141", "Server.Game/Warp.cs:126-130"]
+    },
+    {
+      "type": 14,
+      "enum": "ScBoiler",
+      "name": "调节室内温度",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "waitThenInteract",
+      "steps": [
+        { "kind": "interact", "device": "Boiler(subtype=1, IceMaker)", "packet": "C_INTERACT_BOILER", "requires": "State==1（按下后 StateList[0]=2, StateList[1]=20, StateList[2]=0）", "note": "启动制冰，服务端每 tick 递增 StateList[2]" },
+        { "kind": "wait", "seconds": 20, "note": "StateList[2] 从 0 计到 20；到 20 时 StateList[0]=3" },
+        { "kind": "interact", "device": "Boiler(subtype=1, IceMaker)", "packet": "C_INTERACT_BOILER", "requires": "State==3", "note": "得到 1028" },
+        { "kind": "interact", "device": "Boiler(subtype=0)", "packet": "C_INTERACT_BOILER", "requires": "StateList[0]==1 && 手持 1028" }
+      ],
+      "waits": [
+        { "seconds": 20, "phase": "beforeClear", "effect": "冰机完成，可取 1028", "evidence": "Server.Game/Boiler.cs:63-77,144-157" }
+      ],
+      "serverWaitSeconds": 20,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "20 秒是固定计时；若中途被打断/死亡，计时可能暂停（服务端仅 Survive 状态 Tick）。",
+      "evidence": ["Server.Game/Boiler.cs:36-77", "Server.Game/Boiler.cs:144-157", "Server.Game/MissionManager.cs:943-949"]
+    },
+    {
+      "type": 15,
+      "enum": "ScDrink",
+      "name": "制造以太饮料",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 16,
+      "category": "multiInteract",
+      "steps": [
+        { "kind": "interact", "device": "DrinkTable", "packet": "C_INTERACT_DRINK", "requires": "手持物品等于 StateList[2] 或 StateList[3] 的指定花（1021-1024）", "count": 2 }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "两种指定花都放入后 ClearMission(ScDrink)，NextType=16 立即启动；之后对 DrinkTable 再按一次 E 会得到 1039，进入摇杯阶段。",
+      "evidence": ["Server.Game/Drink.cs:73-125", "Server.Game/MissionManager.cs:1006-1015"]
+    },
+    {
+      "type": 16,
+      "enum": "ScShakeShaker",
+      "name": "制造以太饮料",
+      "point": 4,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 22,
+      "category": "movement",
+      "steps": [
+        { "kind": "acquire", "item": 1039, "from": "DrinkTable（在 15 清除后再次 E）" },
+        { "kind": "move", "device": "玩家移动", "requires": "HandItemId==1039 && State!=Hide；Hand.Value>=24 完成", "note": "服务端 Player.Tick：移动速度 >= Speed*0.15 时，Run 状态 +2，否则 +1；每 Survive tick 一次。奔跑至少约 12 tick，步行至少 24 tick（不含走位/停顿）。" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": null,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": false,
+      "note": "完成时 Hand 变为 1040 并发送 S_MISSION_START_NOTICE(22)；不调用 RecordLastUsingPlayer（取 1039 的设备交互已留痕）。",
+      "evidence": ["Server.Game/Player.cs:756-779", "Server.Game/Drink.cs:126-135", "Server.Game/MissionManager.cs:1012-1015"]
+    },
+    {
+      "type": 17,
+      "enum": "ScFixPc",
+      "name": "网络系统维护",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "acquire", "item": 1008, "from": "Storage（开始任务时由 Start_ScFixPC 生成）" },
+        { "kind": "interact", "device": "Computer", "packet": "C_INTERACT_COMPUTER", "requires": "手持 1008 && StateList[1]==2" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "evidence": ["Server.Game/Computer.cs:23-38", "Server.Game/MissionManager.cs:819-838"]
+    },
+    {
+      "type": 18,
+      "enum": "ScManikinStart",
+      "name": "手术实习",
+      "point": 4,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 1,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "Harvest(Manikin)", "packet": "C_INTERACT_HARVEST", "note": "取得 1009 人体模型（Harvest 的 CanHarvest 必须为 true）" },
+        { "kind": "interact", "device": "SurgeryMission", "packet": "C_INTERACT_MISSION", "requires": "手持 1009 && StateList[0]==0" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "放入 1009 时 ClearMission(18)，NextType=1 在同一次调用里启动 ScSurgery 并把手术台置 StateList[0]=2；再按 E 可完成 1。",
+      "evidence": ["Server.Game/Harvest.cs:38-57", "Server.Game/Mission.cs:120-141", "Server.Game/MissionManager.cs:840-850"]
+    },
+    {
+      "type": 20,
+      "enum": "ScSprayCancer",
+      "name": "制造杀菌喷雾",
+      "point": 3,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "CancerMission", "packet": "C_INTERACT_MISSION", "requires": "手持 1025" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "1025 由 ScMakeSpray(2) 完成后 5 秒生成到 StorageSpray；20 在 2 清除时立即启动，可在喷剂可用前先到达设备。",
+      "evidence": ["Server.Game/Mission.cs:158-170", "Server.Game/Cancer.cs:100-125"]
+    },
+    {
+      "type": 21,
+      "enum": "ScPotionAlchemist",
+      "name": "炼金术实习",
+      "point": 3,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "AlchemistMission", "packet": "C_INTERACT_ALCHEMIST", "requires": "手持 1030 && Bubble==1030" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "只由 30 的 NextType 启动；1030 要在 30 完成后等约 30 秒（15+15）再从 Cauldron 交互取得。",
+      "evidence": ["Server.Game/Mission.cs:184-196", "Server.Game/Alchemist.cs:36-90"]
+    },
+    {
+      "type": 22,
+      "enum": "ScShakerDrink",
+      "name": "制造以太饮料",
+      "point": 2,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "DrinkStatue", "packet": "C_INTERACT_DRINK", "requires": "手持 1040 && StateList[1]!=1" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "只由 16 的 NextType 启动；1040 在 16 完成（Hand.Value>=24）时生成。",
+      "evidence": ["Server.Game/Drink.cs:173-190", "Server.Game/MissionManager.cs:1017-1020"]
+    },
+    {
+      "type": 23,
+      "enum": "ScChargeBattery",
+      "name": "电池充电",
+      "point": -3,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "acquire", "item": 1011, "from": "StorageBattery（Start_ScChargeBattery 生成）" },
+        { "kind": "interact", "device": "Charger", "packet": "C_INTERACT_CHARGER", "requires": "StateList[2]==10 && 手持 1011" }
+      ],
+      "waits": [
+        { "seconds": 10, "phase": "afterClear", "effect": "Charger.Tick 把 StateList[2] 递减到 0；之后对 Charger 再按 E 取出 1015", "evidence": "Server.Game/Charger.cs:91-106" }
+      ],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 10,
+      "traceOnCompletion": true,
+      "note": "负分任务；作为 PrevType 被 25/26/27 连带启动。放入 1011 时立即 ClearMission(23)，10 秒后电池才可取出。",
+      "evidence": ["Server.Game/Charger.cs:44-76", "Server.Game/Charger.cs:91-106", "Server.Game/MissionManager.cs:878-895"]
+    },
+    {
+      "type": 25,
+      "enum": "ScBatteryMiner",
+      "name": "电池搬运",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 23,
+      "nextType": 3,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "Miner(destination)", "packet": "C_INTERACT_MINER", "requires": "StateList[0]!=0 && StateList[1]==0 && 手持 1015" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "需先完成 23 并等 10s 取出 1015；Start_ScBatteryMiner 随机选一台 Miner 作为 destination（SetDestination 清状态并置 Bubble=1015）。放入后 NextType=3 启动 ScMiner。",
+      "evidence": ["Server.Game/Miner.cs:29-56", "Server.Game/MissionManager.cs:884-893"]
+    },
+    {
+      "type": 26,
+      "enum": "ScBatteryWarp",
+      "name": "电池搬运",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 23,
+      "nextType": 13,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "WarpScience", "packet": "C_INTERACT_WARP", "requires": "StateList[0]!=0 && 手持 1015（StateList[2]==0）" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "放入电池后 StateList[2]=1、Bubble=0 并 ClearMission(ScBatteryWarp)，NextType=13 启动；之后 E WarpScience 即可完成 13。",
+      "evidence": ["Server.Game/Warp.cs:143-152", "Server.Game/MissionManager.cs:895-905"]
+    },
+    {
+      "type": 27,
+      "enum": "ScBatteryBio",
+      "name": "电池搬运",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 23,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "Bio", "packet": "C_INTERACT_BIO", "requires": "StateList[0]!=0 && StateList[1]==0 && 手持 1015" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "Start_ScBatteryBio 只把 Bio 设为目的地（Bubble=1015）。",
+      "evidence": ["Server.Game/Bio.cs:19-35", "Server.Game/MissionManager.cs:907-910"]
+    },
+    {
+      "type": 28,
+      "enum": "ScMakeMushroom",
+      "name": "炼金术实习",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 30,
+      "category": "multiInteract",
+      "steps": [
+        { "kind": "interact", "device": "Mushroom", "packet": "C_INTERACT_MUSHROOM", "field": "Index", "requires": "依次命中 StateList[1]、StateList[2] 指定的槽位（Index 与槽位一致）", "count": 2 }
+      ],
+      "waits": [
+        { "seconds": 7, "phase": "afterClear", "effect": "StorageMushroom 生成 1026", "evidence": "Server.Game/Mushroom.cs:17,104-130" }
+      ],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 7,
+      "traceOnCompletion": true,
+      "note": "两个槽位都放对时立即 ClearMission(ScMakeMushroom)，随后 7 秒 TickMushroom 产出 1026；NextType=30 同时启动。",
+      "evidence": ["Server.Game/Mushroom.cs:36-62", "Server.Game/Mushroom.cs:104-130"]
+    },
+    {
+      "type": 30,
+      "enum": "ScMushroomAlchemist",
+      "name": "炼金术实习",
+      "point": 3,
+      "shouldEnqueue": false,
+      "prevType": 0,
+      "nextType": 21,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "Cauldron(Alchemist subtype=2)", "packet": "C_INTERACT_ALCHEMIST", "requires": "手持 1026 且等于 Bubble（StateList[1]==0）" }
+      ],
+      "waits": [
+        { "seconds": 30, "phase": "afterClear", "effect": "FireTick 先在 15 tick 后进入 Stage 1，再 15 tick 后进入 StateList[1]=2；此时再 E Cauldron 才拿到 1030（15+15）", "evidence": "Server.Game/Alchemist.cs:60-90,117-118" }
+      ],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 30,
+      "traceOnCompletion": true,
+      "note": "放入 1026 后立即 ClearMission(30)，NextType=21 启动；但 Alchemist 需要约 30 秒才到 StateList[1]==2，再交互一次才生成 1030。",
+      "evidence": ["Server.Game/Alchemist.cs:36-90", "Server.Game/Alchemist.cs:108-121", "Server.Game/MissionManager.cs:1029-1037"]
+    },
+    {
+      "type": 31,
+      "enum": "ScMushroomBio",
+      "name": "炼金术实习（未实现）",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 28,
+      "nextType": 0,
+      "category": "unimplemented",
+      "steps": [],
+      "waits": [],
+      "serverWaitSeconds": null,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": false,
+      "note": "MissionManager 的 StartMission switch 与 ClearMission 调用点均没有 ScMushroomBio，运行期任务表也不会把它加入等待队列；规划器必须忽略该任务。",
+      "evidence": ["Server.Game/MissionManager.cs:809-811", "Server.Game/MissionManager.cs:360-397"]
+    },
+    {
+      "type": 34,
+      "enum": "ScNintendo",
+      "name": "配对测试",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "minigame",
+      "steps": [
+        { "kind": "interact", "device": "Nintendo", "packet": "C_INTERACT_NINTENDO", "note": "进入/退出；进入时 DropItem、Player 变为 PackmanController" },
+        { "kind": "input", "device": "Nintendo", "packet": "C_HANDLE_NINTENDO", "note": "方向键控制角色吃金币；客户端每 0.25s 或位移>=0.5 发送 Pos/Coin。必须按 CoinOrder（2,3,4,5 洗牌）顺序吃到 4 枚。" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": null,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": false,
+      "note": "吃错币会 InitNintendo() 重置序列；完成分支不调用 RecordLastUsingPlayer（进入时已 Record）。",
+      "evidence": ["Server.Game/Nintendo.cs:80-185", "NintendoController.cs:30-47", "Server.Game/MissionManager.cs:973-984"]
+    },
+    {
+      "type": 35,
+      "enum": "ScPotion",
+      "name": "制造混合物",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "multiInteract",
+      "steps": [
+        { "kind": "interact", "device": "Potion(color)", "packet": "C_INTERACT_POTION", "count": 2, "note": "从红/绿/蓝/黄瓶设备各取一瓶（1046-1049）；只需目标两色。" },
+        { "kind": "interact", "device": "PotionScanner", "packet": "C_INTERACT_POTION", "count": 2, "note": "依次放入目标色（StateList[1]、StateList[2]），每次消耗手持药水；两种都放对后 ClearMission。" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "目标色由 Start_ScPotion 从 {1,2,3,4} 随机取两个；必须按 StateList[1] 再 StateList[2] 的顺序放入（错色被忽略）。",
+      "evidence": ["Server.Game/Potion.cs:46-102", "Server.Game/MissionManager.cs:1170-1183"]
+    },
+    {
+      "type": 36,
+      "enum": "ScFire",
+      "name": "魔力供应",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "acquire", "item": "1051 或 1052", "from": "StorageBook（Start_ScFire 生成，Bubble 指示）" },
+        { "kind": "interact", "device": "OccultFire", "packet": "C_INTERACT_OCCULT", "requires": "手持物品等于 Bubble" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "evidence": ["Server.Game/Occult.cs:68-86", "Server.Game/Occult.cs:147-157"]
+    },
+    {
+      "type": 37,
+      "enum": "ScMorseCode",
+      "name": "秘密信号传输",
+      "point": 3,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "singleE",
+      "steps": [
+        { "kind": "interact", "device": "Mission(Morse)", "packet": "C_INTERACT_MISSION", "requires": "StateList[0]!=0" }
+      ],
+      "waits": [],
+      "serverWaitSeconds": 0,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": true,
+      "note": "服务端 InteractMorse 不校验输入内容，但正常客户端会打开 UI_MorseCodePopup：播放至少 6 个短/长信号，等待输入完成，再经过 2+2+2 秒判定后才发送 C_INTERACT_MISSION。Faithful 必须保留声画和判定时长。",
+      "evidence": ["Server.Game/Mission.cs:219-235", "Mission.cs:331-338", "UI_MorseCodePopup.cs:95-203"]
+    },
+    {
+      "type": 40,
+      "enum": "ScAquaticCapture",
+      "name": "水生生物捕获",
+      "point": 4,
+      "shouldEnqueue": true,
+      "prevType": 0,
+      "nextType": 0,
+      "category": "minigame",
+      "steps": [
+        { "kind": "interact", "device": "Fishing", "packet": "C_INTERACT_FISHING", "note": "客户端 Fishing.Interact 进入 StartFishing（1s 本机冷却），发 C_HANDLE_FISHING{IsPlaying=true,IsSuccess=false}" },
+        { "kind": "input", "device": "UI_FishingSlider", "packet": "C_HANDLE_FISHING", "note": "Waiting 随机 3-10 秒；Bite 2 秒窗口内按 E；CatchIntro 1 秒后进入 Reeling；Reeling 狂按 E（每次 +0.08，每秒 -0.12，约 13 次），成功后发送 IsPlaying=false,IsSuccess=true。" }
+      ],
+      "waits": [
+        { "seconds": [3, 10], "phase": "beforeCompletion", "repeat": true, "note": "每次咬钩等待随机 3-10s；错过 Bite 会重新进入 Waiting 再随机" }
+      ],
+      "serverWaitSeconds": null,
+      "postClearWaitSeconds": 0,
+      "traceOnCompletion": false,
+      "note": "成功判定由 C_HANDLE_FISHING(IsSuccess=true,IsPlaying=false) 触发；开始钓鱼时 RecordLastUsingPlayer。",
+      "evidence": ["Server.Game/Fishing.cs:112-201", "GameManagerEX.cs:960-1055", "UI_FishingSlider.cs:60-180"]
+    }
+  ],
+  "chains": [
+    { "path": [18, 1], "delaySeconds": 0, "note": "18 清除即启动 1；手术台同一设备再 E。" },
+    { "path": [2, 20], "delaySeconds": 5, "note": "2 清除即启动 20；1025 在 5s 后才生成到 StorageSpray。" },
+    { "path": [7, 8], "delaySeconds": 0, "note": "7 清除即启动 8（C_HANDLE_CRAFT 小游戏）。" },
+    { "path": [11, 12], "delaySeconds": 0, "note": "11 清除即启动 12；对同一 RuneStand 再 E。" },
+    { "path": [15, 16, 22], "delaySeconds": 0, "note": "15→16→22；16 需移动把 1039 摇到 Hand.Value>=24 变成 1040，22 把它交给 DrinkStatue。无服务端固定等待。" },
+    { "path": [28, 30, 21], "delaySeconds": 7, "note": "28 清除即启动 30，7s 后 1026 可用；30 清除即启动 21，30 约 30s 后（15+15）才可取 1030 交给 AlchemistMission。" },
+    { "path": [23, 25, 3], "delaySeconds": 10, "note": "25 的 PrevType=23：先启动 23；放 1011 清 23，等 10s 取出 1015，交给 Miner 清 25，NextType=3 启动 3。" },
+    { "path": [23, 26, 13], "delaySeconds": 10, "note": "26 同 23 前置；1015 交给 WarpScience 清 26，NextType=13 启动 13。" },
+    { "path": [23, 27], "delaySeconds": 10, "note": "27 同 23 前置；1015 交给 Bio 即清。" },
+    { "path": [23], "delaySeconds": 10, "note": "23 是负分前置（Point=-3），可被 25/26/27 任何一个连带启动；充电完成需等 10s。" }
+  ],
+  "navigation": [
+    {
+      "id": "door.normal",
+      "kind": "door",
+      "subtype": "NormalDoor",
+      "trigger": "E（C_INTERACT_DOOR）",
+      "client": "Door.Interact：StateList[0]==2 时只播 LockedDoorSfx 不发包；GetInteractMessage 只在 Survive 且二维门类型 NormalDoor 时给文案（Detective 为空）。",
+      "server": "Server.Game.Door.Interact：StateList[0]==0 → CloseDoor，==1 → OpenDoor；StateList[0]==2 不响应。每个玩家独立 1s 冷却（_interactCooldownPlayers + PushAfter(1000)）。",
+      "states": { "0": "open", "1": "closed", "2": "locked" },
+      "costSeconds": 0,
+      "cooldownSeconds": 1,
+      "openSeconds": null,
+      "gate": ["State==Survive（非 Detective）", "!player.InteractLock", "!BlockedBySoulShift", "StateList[0]!=2"],
+      "trace": { "leavesTrace": false, "whatType": 0, "note": "所有 DoorData 的 WhatType=0；Server.Game.Door 不调用 RecordLastUsingPlayer。" },
+      "evidence": ["Door.cs:300-311", "Door.cs:313-329", "Server.Game/Door.cs:40-62", "Server.Game/HostPacketHandler.cs:166-171"]
+    },
+    {
+      "id": "door.operating",
+      "kind": "door",
+      "subtype": "OperatingDoor",
+      "trigger": "在 LeverOperating 设备上按 E（C_INTERACT_LEVER）",
+      "client": "Lever.Interact 对 subtype 0/1/2 发包；StateList[0]==1 时 Operating 文案为空、不能再次触发。",
+      "server": "Lever.InteractOperating：State==1 直接返回；否则对 DeviceManager.OperatingDoorList 的**全部** OperatingDoor 调 OpenDoor()（不分房间），本拉杆 State=1 且 SetOperatingLeverState(1) 把所有 OperatingLever 置 1；PushSurvivalJob(5) 后全部 LockDoor + State=0；RecordLastUsingPlayer(player)。",
+      "states": { "0": "open", "1": "closed/locked (door state 2 after timer)" },
+      "costSeconds": 0,
+      "cooldownSeconds": 5,
+      "openSeconds": 5,
+      "gate": ["State==Survive", "!MissionManager.AllClear", "!player.InteractLock", "Lever.StateList[0]!=1"],
+      "trace": { "leavesTrace": true, "whatType": 13, "whatTypeEnum": "W_OperatingDoor", "note": "每次成功触发（包括对每根 OperatingLever 的状态切换）在 Lever.InteractOperating 末尾写入操作者线索。" },
+      "evidence": ["Lever.cs:61-68", "Server.Game/Lever.cs:60-82", "Server.Game/DeviceManager.cs:834-840", "Server.Game/DeviceManager.cs:283-304"]
+    },
+    {
+      "id": "door.automatic",
+      "kind": "door",
+      "subtype": "AutomaticLeftDoor / AutomaticRightDoor",
+      "trigger": "走入拉杆的自动交互矩形（客户端 UpdateAutoInteract → Lever.AutoInteract → C_INTERACT_LEVER）",
+      "client": "Lever.SetInfo：subtype 3/4 时 IsAutoInteract=true；RequestAutomaticOpen 只在 Survive 且 StateList[0]!=1 时发包。",
+      "server": "Lever.IsAutoInteract=true；InteractAutomatic：State==1 返回；对应 AutomaticDoorLeft/Right.OpenDoor()，State=1，PushSurvivalJob(3) 后 LockDoor + State=0；RecordLastUsingPlayer。",
+      "costSeconds": 0,
+      "cooldownSeconds": 3,
+      "openSeconds": 3,
+      "gate": ["State==Survive", "在自动交互矩形内触发", "Lever.StateList[0]!=1"],
+      "trace": { "leavesTrace": true, "whatType": 35, "whatTypeEnum": "W_Automatic", "note": "Lever.InteractAutomatic 末尾 RecordLastUsingPlayer；走入自动触发也会留痕。" },
+      "evidence": ["Lever.cs:39-44", "Lever.cs:115-121", "Lever.cs:204-211", "Server.Game/Lever.cs:10-20", "Server.Game/Lever.cs:99-127", "DeviceManager.cs:858-885"]
+    },
+    {
+      "id": "portal.teleportLever",
+      "kind": "portal",
+      "subtype": "LeverTeleport / LeverTeleportPark",
+      "trigger": "E（C_INTERACT_LEVER）",
+      "client": "Lever.Interact 仅对 subtype<=2 发包；文案在 Survive 或（subtype 1/2 且 Detective）时可用。",
+      "server": "Lever.InteractTeleport：在 DeviceManager.TeleportLevers 中找第一根 DeviceId 不同且 LeverType 相同的拉杆，player.Move(target.DeviceData.Positions[0], force:true)，广播 TeleportVfx + TeleportSfx，RecordLastUsingPlayer(player)。无冷却。",
+      "costSeconds": 0,
+      "cooldownSeconds": 0,
+      "pairing": "同 LeverType（LeverTeleport 与 LeverTeleportPark 各自配对，不互配），排除自身",
+      "gate": ["State==Survive 或 (State==Detective 且 subtype 1/2)", "!MissionManager.AllClear（Survive 时）", "!player.InteractLock"],
+      "trace": { "leavesTrace": true, "whatType": 34, "whatTypeEnum": "W_Teleport", "note": "InteractTeleport 末尾 RecordLastUsingPlayer。" },
+      "evidence": ["Lever.cs:73-96", "Server.Game/Lever.cs:84-97", "Server.Game/HostPacketHandler.cs:208-214"]
+    },
+    {
+      "id": "portal.warp",
+      "kind": "portal",
+      "subtype": "WarpScience / WarpMagic",
+      "trigger": "E（C_INTERACT_WARP）",
+      "client": "Warp 设备的 Interact 由原版实现；只有 StateList[0]!=0 时服务端才处理。",
+      "server": "Server.Game.Warp.Interact（StateList[0]!=0）：Science → InteractScience；Magic → InteractMagic。",
+      "edges": [
+        { "id": "warp.scienceToMagic", "condition": "StateList[1]==1", "effect": "player.Move(WarpMagic.DeviceData.Positions[0], force:true) + TeleportVfx + SFX", "trace": true, "evidence": "Server.Game/Warp.cs:120-125" },
+        { "id": "warp.magicToScience", "condition": "WarpScience!=null && !WarpScience.HasCorpse", "effect": "player.Move(WarpScience.DeviceData.Positions[0], force:true) + TeleportVfx + SFX", "trace": true, "evidence": "Server.Game/Warp.cs:184-194" },
+        { "id": "warp.scienceRetrieveCorpse", "condition": "HasCorpse && pkt.RetrieveCorpse && player.IsAlive", "effect": "hiddenCorpse.Surface()（取出尸体）", "trace": true, "evidence": "Server.Game/Warp.cs:95-112" },
+        { "id": "warp.scienceBattery", "condition": "StateList[0]!=0 && StateList[1]!=1 && StateList[2]!=1 && HandItemId==1015", "effect": "消耗 1015、StateList[2]=1、Bubble=0、ClearMission(ScBatteryWarp)", "trace": true, "evidence": "Server.Game/Warp.cs:143-152" },
+        { "id": "warp.scienceActivate", "condition": "StateList[0]!=0 && StateList[1]!=1 && StateList[2]==1 && MissionType>0", "effect": "StateList[1]=1、MissionType=0、关弹窗、WarpMagic.ClearMission()、ClearMission(ScWarp)", "trace": false, "evidence": "Server.Game/Warp.cs:126-142" }
+      ],
+      "costSeconds": 0,
+      "cooldownSeconds": 0,
+      "trace": { "leavesTrace": true, "whatType": 29, "whatTypeEnum": "W_Warp", "note": "传送/取尸/放电池分支都 RecordLastUsingPlayer；仅激活 ScWarp 的 scienceActivate 分支不写。" },
+      "gate": ["State==Survive（非自动交互设备）", "!MissionManager.AllClear", "StateList[0]!=0", "!player.InteractLock"],
+      "evidence": ["Server.Game/Warp.cs:33-57", "Server.Game/Warp.cs:79-194", "Server.Game/HostPacketHandler.cs:411-418"]
+    },
+    {
+      "id": "cabinet.enter",
+      "kind": "cabinet",
+      "subtype": "CabinetA / CabinetB / CabinetC",
+      "trigger": "E（C_INTERACT_CABINET{Type=HideCabinet}）且自身不在 Hide",
+      "client": "Cabinet.Interact：MyPlayer.State==Hide 则 ExitCabinet，否则 HideCabinet；GetInteractMessage 仅 Survive 时给出。",
+      "server": "Server.Game.Cabinet.Interact：若箱内有尸体先 EjectStoredCorpse；否则若 HidePlayer!=null 先 TryTakeoutPlayerOrCorpse；否则 HideCabinet(player)：KeepItemOnHide=true、State=Hide、Move(DeviceData.Pos, force:true)、HidePlayer=player、播 CabinetSfx。",
+      "costSeconds": 0,
+      "cooldownSeconds": 0,
+      "trace": { "leavesTrace": false, "whatType": 44, "whatTypeEnum": "W_Cabinet", "note": "数据有 WhatType=W_Cabinet，但 Cabinet.Interact/HideCabinet/WarpPlayer/ExitCabinet 均未调用 RecordLastUsingPlayer。" },
+      "evidence": ["Cabinet.cs:77-127", "Server.Game/Cabinet.cs:110-130", "Server.Game/Cabinet.cs:157-164"]
+    },
+    {
+      "id": "cabinet.exit",
+      "kind": "cabinet",
+      "subtype": "Cabinet",
+      "trigger": "自身处于 Hide 时 E（C_INTERACT_CABINET{Type=ExitCabinet}）",
+      "server": "ExitCabinet(player)：若 HidePlayer==player，State=Idle、Move(DeviceData.Positions[0], force:true)、HidePlayer=null、KeepItemOnHide=false、CabinetSfx。",
+      "costSeconds": 0,
+      "cooldownSeconds": 0,
+      "trace": { "leavesTrace": false, "whatType": 44, "note": "无 RecordLastUsingPlayer。" },
+      "evidence": ["Cabinet.cs:77-94", "Server.Game/Cabinet.cs:166-178"]
+    },
+    {
+      "id": "cabinet.mindControlWarp",
+      "kind": "cabinet",
+      "subtype": "Cabinet pair (same ECabinetType)",
+      "trigger": "在柜内（Hide）时使用技能 ESkillType.MindControl（不确定跳跃，C_USE_SKILL）",
+      "client": "UseSkill 需要 CanUseSkill && CanUseSkillCondition；Send C_USE_SKILL。",
+      "server": "SkillComponent.UseSkill：State==Survive && !AllClear → if MindControl → UseMindControl()：GetCabinet(playerId) 找 HidePlayer==自己 的柜子；GetPairCabinet 找同 CabinetType 的另一柜；cabinet.WarpPlayer(pair)：pair 先弹出自己的尸体/藏人，HidePlayer.Move(pair.DeviceData.Pos, force:true)，HidePlayer=null，pair.HidePlayer=原玩家；Owner.SkillState=0。",
+      "costSeconds": 0,
+      "cooldownSeconds": 0,
+      "pairing": "同 CabinetType（A/B/C）的另一个 Cabinet；没有则技能无效",
+      "gate": ["State==Survive", "!MissionManager.AllClear", "玩家处于 Hide（必须先在柜内）", "存在同类型配对柜"],
+      "trace": { "leavesTrace": false, "whatType": 44, "note": "WarpPlayer 不调用 RecordLastUsingPlayer/RecordSpecialClue；柜子路径全程无操作者线索。" },
+      "evidence": ["Server.Game/SkillComponent.cs:216-242", "Server.Game/DeviceManager.cs:476-493", "Server.Game/Cabinet.cs:144-155", "MyPlayer.cs:701-727"]
+    }
+  ],
+  "trace": {
+    "api": "Server.Game.Device.RecordLastUsingPlayer(player, state=Normal) @ Server.Game/Device.cs:183-230",
+    "conditions": [
+      "GameRoom.Instance.State == EGameState.Survive",
+      "DeviceData.WhatType != EWhatType.WNone",
+      "player != null"
+    ],
+    "write": "向 Device.ClueList 写入/更新 PropositionInfo{PlayerId, Time=TimeManager.Instance.SurviveTime, RoomId=RoomId}；同 TimelineRecorder.SlotStart(surviveTime) 时间窗内同 PlayerId 且未 Destroyed 的旧线索被移除并重加。",
+    "packets": ["S_ADD_CLUE{DeviceId,Info}", "S_REMOVE_CLUE{DeviceId,Info}", "S_LEFT_CLUE{RoleFace,DestroyedList}"],
+    "anonymity": "RecordLastUsingPlayer state=EWhatState.Anonymity 时把 PlayerId 写成 0（Server.Game/Device.cs:186-190）；当前调用点均为默认 Normal。",
+    "reservedPlayerIds": { "11037": "Mastermind/Power cut", "11038": "Destroy evidence", "66613": "Black destroy evidence" },
+    "deviceTrace": {
+      "normalDoor": false,
+      "operatingLever": true,
+      "operatingDoor": "通过 lever 触发时记录在 lever 设备上",
+      "autoLever": true,
+      "teleportLever": true,
+      "warp": "teleport/retrieve/depositBattery 均 true；仅激活 ScWarp 的 scienceActivate 分支 false",
+      "cabinetEnterExit": false,
+      "cabinetMindControlWarp": false,
+      "skillTeleport": false,
+      "missionDeviceOnCompletion": "大多数任务设备在 ClearMission 前后调用 RecordLastUsingPlayer；例外见各任务 traceOnCompletion=false（ScWarp、ScShakeShaker、ScNintendo、ScAquaticCapture）"
+    },
+    "note": "WhatType 非 WNone 只是前提；必须设备代码实际调用才会写入。Cabinet 的 WhatType=44（W_Cabinet）在数据里存在，但所有柜子路径都没有调用 Record，因此不留痕。",
+    "evidence": ["Server.Game/Device.cs:183-251", "Define.cs:680-682", "Define.cs:2314-2326", "Protocol/EWhatType.cs", "mapdata_DeviceData.txt（WhatType: Operating=13/Warp=29/Teleport=34/Automatic=35/Cabinet=44）"]
+  },
+  "gates": {
+    "clientInput": {
+      "gate": "Managers.Game.CanControl && !ForceAutoMove && (!IsChat || State!=Lobby) && IsAlive && _lockControlStack<=0 && !UpdatePhotoMode()",
+      "evidence": "MyPlayer.cs:1337-1350",
+      "extra": "State==Lobby → UpdateLobby（只允许 InputInteract 和 Tablet）；Survive/Detective → UpdateSurvive"
+    },
+    "serverInteract": {
+      "gate": "device found；!auto && (player.InteractLock || BlockedBySoulShift) → reject；非 Door/Cabinet/Vent（或 Detective 中 Lever subtype 1/2）时必须 State==Survive && !MissionManager.AllClear；成功后 player.LockInteract(device.InteractLockMilisecond)",
+      "evidence": "Server.Game/DeviceManager.cs:88-115",
+      "defaultInteractLockMs": 500,
+      "evidence2": "Server.Game/Device.cs:41; Server.Game/Player.cs:573-580"
+    },
+    "reportCorpse": {
+      "client": "DeviceBase.InteractHold 0.6s 长按（Survive）；C_INTERACT_CORPSE{CorpseId}",
+      "server": "DeviceManager.Interact → Server.Game.Corpse.Interact：!IsHidden && !TrickLocked && !_isReport && !DiscoverdDone → _isReport=true、SetCorpseReporter、EndSurvival()",
+      "autoDiscover": "视野+无墙+光照通过时客户端自动发 C_DISCOVER_CORPSE{CorpseId}（DeviceManager.cs:1001-1020）；服务端 Corpse.Discover 限制非死者本人、非观战、未重复目击（Server.Game/Corpse.cs:400-412,526-543）",
+      "evidence": ["Corpse.cs:333-370", "InteractHold.cs:5,39-65", "Server.Game/Corpse.cs:301-309,400-412"]
+    },
+    "scanCorpse": {
+      "client": "Detective 阶段 Corpse 的 Bubble=-1 → DeviceBase.IsScanTarget；E 立即触发 Scan()，StartScanning(2f) 后发 C_SCAN_DEVICE{DeviceId=CorpseId}（不掉扫描次数，因为 Corpse.IsLimitedScan=false）",
+      "server": "DeviceManager.Scan → Corpse.Scan → SendScanInfo（S_SCAN_CORPSE{CorpseId,Time,RoomId,IsReport,DiscoverCount,Pos,TimeEnd,ReporterId,IsTrigger,LookLeft,DownFront,HiddenTrick}）+ S_REMOVE_ARROW{Type=CorpseArrow}",
+      "evidence": ["Corpse.cs:332-348", "DeviceBase.cs:117-136,526-533,669-684", "Server.Game/DeviceManager.cs:159-165", "Server.Game/Corpse.cs:311-348", "Server.Game/HostPacketHandler.cs:834-839"]
+    },
+    "scanDevice": {
+      "scanLimit": "LobbyPreset.ScanLimit（客户端的默认 3）；RemainDeviceScan = max(0, ScanLimit + (IsScanUp?3:0) - DeviceScanCount)",
+      "clientFields": { "ScanLimit": "GameManagerEX.cs:206-216", "IsScanUp": "GameManagerEX.cs:256", "DeviceScanCount": "GameManagerEX.cs:344", "RemainDeviceScan": "GameManagerEX.cs:346", "IsUnlimitedScan": "GameManagerEX.cs:348-357（死亡且非观战为 true）", "ScannedDeviceSet": "GameManagerEX.cs:341-342" },
+      "serverFields": { "GameRoom.ScanLimit": "Server.Game/GameRoom.cs:63 默认 4；GameRoom.cs:2450/2460 按 preset 或 clamp 1..10", "Player.InvestigatedDeviceIds": "Server.Game/Player.cs:385", "gate": "Server.Game/Device.cs:98-130：侵蚀 — 只有 IsAlive 且 ID 未在 InvestigatedDeviceIds 才记次；上限 ScanLimit + HasBuff(ScanUp)?3:0；扫描后发送该设备所有未 Destroyed 线索；Corpse/Armory 不计次" },
+      "note": "扫描设备会消耗 1 次；扫描尸体不消耗；ScanLimit 是每个调查阶段（Detective）每次重置的额度（EndDetective: GameManagerEX.cs:899-901）。"
+    },
+    "photo": {
+      "film": { "Film": "PhotoManager.cs:122", "MaxFilm": "PhotoManager.cs:124 => Managers.Game.PhotoLimit", "IsUnlimitedFilm": "PhotoManager.cs:126-136（死亡且非观战）", "HasFilm": "PhotoManager.cs:138-146", "TryShoot": "PhotoManager.cs:410-430（非无限时 Film--）", "RefillFilm": "PhotoManager.cs:214-218（StartDetective 时调用：GameManagerEX.cs:717-719）" },
+      "photoLimit": "GameManagerEX.cs:218-227（LobbyPreset/<=0 → 3）",
+      "submitBudget": { "client": "PhotoManager.cs:158-164 HasSubmitBudget；_budgetTokens 初始 MaxFilm，RefillBudget 每真实秒 +0.2，封顶 MaxFilm（PhotoManager.cs:194-206）；SubmitRemain=max(0,1-已提交槽)（PhotoManager.cs:156）", "server": "Server.Game/GameRoom.cs:2730-2756 TryConsumePhotoBudget 同规则（PhotoLimit、+0.2/s、-1）；HostPacketHandler.cs:609 要求 SubmittedPhotoCount<1 且预算足够；TrialManager.cs:233,272 的预载/上传数量上限=GameRoom.PhotoLimit；HostPacketHandler.cs:600-607 单张<=163840 bytes 且 JPEG" },
+      "packet": "C_CHAT_PHOTO（HostPacketHandler.cs:542+；preload 允许 Detective，正式提交需 Trial Discuss）"
+    }
+  }
+}

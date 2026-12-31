@@ -1,0 +1,44 @@
+{
+  "name": "dt-ai-player",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deadly Trick AI 玩家独立中间层：零运行时依赖，连接模组 HTTP API，负责人类节奏、优先级调度、策略与 LLM 计划脚本。",
+  "main": "src/core.js",
+  "exports": {
+    ".": "./src/core.js",
+    "./core": "./src/core.js",
+    "./protocol": "./src/protocol.js",
+    "./client": "./src/client.js",
+    "./human": "./src/human.js",
+    "./scheduler": "./src/scheduler.js",
+    "./policies": "./src/policies.js",
+    "./spatial": "./src/spatial.js",
+    "./state": "./src/state.js",
+    "./tasks": "./src/tasks.js",
+    "./nav": "./src/nav.js",
+    "./brain": "./src/brain.js",
+    "./meeting": "./src/meeting.js",
+    "./mcp": "./src/mcp.js",
+    "./middleware": "./src/agent-middleware.js",
+    "./spatial-registry": "./src/spatial-registry.js",
+    "./resource-broker": "./src/resource-broker.js",
+    "./task-orchestrator": "./src/task-orchestrator.js",
+    "./trace-ledger": "./src/trace-ledger.js",
+    "./alibi-planner": "./src/alibi-planner.js",
+    "./auto-mission": "./src/auto-mission.js",
+    "./auto-round": "./src/auto-round.js"
+  },
+  "bin": {
+    "dttool": "bin/dttool.js"
+  },
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "test:core": "node --test tests/core.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

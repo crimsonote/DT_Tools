@@ -2,3 +2,6 @@ src/bin/
 src/obj/
 src/WebUI/
 webui/node_modules/
+tests/**/bin/
+tests/**/obj/
+ai-player/node_modules/

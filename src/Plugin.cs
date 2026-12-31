@@ -1,4 +1,4 @@
-// 作用：BepInEx 入口；初始化配置目录、主线程宿主、核心链与命令注册，启动自动化、WebConsole 与 MCP 桥接，并在退出时停止手柄线程；不实现具体功能与接口。
+﻿// 作用：BepInEx 入口；初始化配置目录、主线程宿主、核心链与命令注册，启动自动化、WebConsole 与 MCP 桥接，并在退出时停止手柄线程；不实现具体功能与接口。
 using System;
 using System.IO;
 using BepInEx;
@@ -7,6 +7,7 @@ using DT_Tools.Automation;
 using DT_Tools.Commands;
 using DT_Tools.Core;
 using DT_Tools.Game;
+using DT_Tools.Game.AiPlayers;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -26,6 +27,7 @@ namespace DT_Tools
 
             var result = Engine.Load(new Harmony(MyPluginInfo.PLUGIN_GUID), config, Logger);
             CommandRegistry.Load();
+            AiRuntime.Init();
 
             if (!File.Exists(DtPaths.Cfg))
                 config.Save();
