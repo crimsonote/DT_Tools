@@ -30,6 +30,7 @@ import Mp3App from '../apps/mp3/Mp3App.vue';
 import GamepadApp from '../apps/gamepad/GamepadApp.vue';
 import TabletApp from '../apps/tablet/TabletApp.vue';
 import StatsApp from '../apps/stats/StatsApp.vue';
+import BanBoardApp from '../apps/banboard/BanBoardApp.vue';
 
 import IconTerminal from '~icons/tabler/terminal';
 import IconPhoto from '~icons/tabler/photo';
@@ -45,6 +46,7 @@ import IconTerminal2 from '~icons/tabler/terminal-2';
 import IconAdjustmentsHorizontal from '~icons/tabler/adjustments-horizontal';
 import IconRobot from '~icons/tabler/robot';
 import IconChartBar from '~icons/tabler/chart-bar';
+import IconGavel from '~icons/tabler/gavel';
 import IconListDetails from '~icons/tabler/list-details';
 import IconUsersGroup from '~icons/tabler/users-group';
 import IconDeviceAudioTape from '~icons/tabler/device-audio-tape';
@@ -64,6 +66,7 @@ const apps = [
   { id: 'gamepad', get title() { return t('app.gamepad'); }, icon: markRaw(IconDeviceGamepad2), component: markRaw(GamepadApp), defaults: { x: 340, y: 260, w: 720, h: 580 } },
   { id: 'tablet', get title() { return t('app.tablet'); }, icon: markRaw(IconDeviceTablet), component: markRaw(TabletApp), defaults: { x: 240, y: 150, w: 980, h: 620 } },
   { id: 'stats', get title() { return t('app.stats'); }, icon: markRaw(IconChartBar), component: markRaw(StatsApp), defaults: { x: 210, y: 150, w: 900, h: 580 } },
+  { id: 'banboard', get title() { return t('app.banboard'); }, icon: markRaw(IconGavel), component: markRaw(BanBoardApp), defaults: { x: 230, y: 170, w: 880, h: 540 } },
   { id: 'log', get title() { return t('app.log'); }, icon: markRaw(IconListDetails), component: markRaw(LogApp), defaults: { x: 260, y: 200, w: 820, h: 560 } },
 ];
 

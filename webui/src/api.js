@@ -69,6 +69,8 @@ export const API = {
   matchStatsClear: () => post('/api/matchstats/clear'),
   matchStatsRemove: (steamId) => post('/api/matchstats/remove', { steamId }),
 
+  banBoard: () => request('/api/banboard/state'),
+
   automationStatus: () => request('/api/automation/status'),
   automationHost: (enabled) => post('/api/automation/host', { enabled }),
   moduleLog: (id) => request('/api/automation/modules/' + encodeURIComponent(id) + '/log'),

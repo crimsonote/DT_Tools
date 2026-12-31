@@ -24,6 +24,7 @@ const ROWS = {
   'app.gamepad': ['手柄', '手把', 'Gamepad', 'Mando', 'Manette', 'ゲームパッド', '게임패드', 'Controle', 'Геймпад'],
   'app.tablet': ['平板电脑', '平板電腦', 'Tablet', 'Tableta', 'Tablette', 'タブレット', '태블릿', 'Tablet', 'Планшет'],
   'app.stats': ['对局统计', '對局統計', 'Match stats', 'Estadísticas de partidas', 'Statistiques de partie', '対戦統計', '대전 통계', 'Estatísticas de partidas', 'Статистика матчей'],
+  'app.banboard': ['封神榜', '封神榜', 'Ban board', 'Tabla de baneos', 'Tableau des bannissements', 'バン名簿', '밴 명단', 'Lista de banimentos', 'Список банов'],
   'app.log': ['日志', '日誌', 'Log', 'Registro', 'Journal', 'ログ', '로그', 'Log', 'Журнал'],
   'widget.steam': ['Steam 当前（全球）玩家数统计', 'Steam 目前（全球）玩家數統計', 'Steam current (global) player count', 'Jugadores actuales en Steam (global)', 'Nombre de joueurs Steam (mondial)', 'Steam の現在の（全世界）プレイヤー数', 'Steam 현재(전 세계) 플레이어 수', 'Jogadores atuais no Steam (global)', 'Игроки Steam сейчас (весь мир)'],
   'widget.steamShort': ['Steam 在线', 'Steam 在線', 'Steam online', 'Steam en línea', 'Steam en ligne', 'Steam オンライン', 'Steam 접속', 'Steam online', 'Steam онлайн'],

@@ -1,4 +1,4 @@
-# 项目结构
+﻿# 项目结构
 
 记录当前仓库的目录结构、组件职责、依赖边界与版本库状态。
 
@@ -12,7 +12,7 @@ DT_Tools/
 ├── skills/                adhd-ste、occam-razor、untrusted-input-security
 ├── src/                   插件项目、核心、功能、命令、自动化与控制台
 │   ├── Core/              Engine、配置、特性、日志、路径与协程宿主
-│   ├── Features/          110 个功能目录、365 个源文件
+│   ├── Features/          112 个功能目录、370 个源文件
 │   ├── Commands/          44 个命令目录与 7 个基础设施文件、共 56 条命令
 │   ├── Automation/        4 个自动化模块与宿主、驱动，共 22 个源文件
 │   ├── WebConsole/        HTTP/WebSocket 控制台与 MCP 桥接，共 40 个源文件
@@ -32,7 +32,7 @@ DT_Tools/
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/DT_Tools.csproj` | 插件项目文件，`TargetFramework` 为 `netstandard2.1`，`AssemblyName` 为 `DT_Tools`，`Version` 为 `0.2.5.1`。引用 `Managed/` 下的 `Assembly-CSharp.dll`、`Google.Protobuf.dll`、`Unity.TextMeshPro.dll`、`UnityEngine.dll`、`UnityEngine.CoreModule.dll`、`DissonanceVoip.dll`、`UnityEngine.ImageConversionModule.dll`、`UnityEngine.Physics2DModule.dll`、`UnityEngine.UI.dll`、`UnityEngine.AudioModule.dll`、`UnityEngine.VideoModule.dll`、`UnityEngine.UIModule.dll`、`UnityEngine.IMGUIModule.dll`、`UnityEngine.InputLegacyModule.dll`、`UnityEngine.TextRenderingModule.dll`、`UnityEngine.UnityWebRequestModule.dll`、`UnityEngine.UnityWebRequestAudioModule.dll`、`com.rlabrecque.steamworks.net.dll`、`Newtonsoft.Json.dll`、`spine-csharp.dll`、`spine-unity.dll`；`System.Drawing.dll` 以 `GameDrawing` 别名引用。内嵌 `Features/SitOnChairs/data/` 的 7 个数据文件并在构建前校验存在性。`BuildWebUI` 目标在构建前用 `npm ci` 与 `npm run build` 把 `webui/` 输出到 `src/WebUI/`，`DT_CopyWebUI` 在构建后复制到输出目录 `WebUI/`。`PackageReference` 为 `BepInEx.Analyzers`、`BepInEx.Core`、`BepInEx.PluginInfoProps`、`HarmonyX`。 |
+| `src/DT_Tools.csproj` | 插件项目文件，`TargetFramework` 为 `netstandard2.1`，`AssemblyName` 为 `DT_Tools`，`Version` 为 `0.2.6.2`。引用 `Managed/` 下的 `Assembly-CSharp.dll`、`Google.Protobuf.dll`、`Unity.TextMeshPro.dll`、`UnityEngine.dll`、`UnityEngine.CoreModule.dll`、`DissonanceVoip.dll`、`UnityEngine.ImageConversionModule.dll`、`UnityEngine.Physics2DModule.dll`、`UnityEngine.UI.dll`、`UnityEngine.AudioModule.dll`、`UnityEngine.VideoModule.dll`、`UnityEngine.UIModule.dll`、`UnityEngine.IMGUIModule.dll`、`UnityEngine.InputLegacyModule.dll`、`UnityEngine.TextRenderingModule.dll`、`UnityEngine.UnityWebRequestModule.dll`、`UnityEngine.UnityWebRequestAudioModule.dll`、`com.rlabrecque.steamworks.net.dll`、`Newtonsoft.Json.dll`、`spine-csharp.dll`、`spine-unity.dll`；`System.Drawing.dll` 以 `GameDrawing` 别名引用。内嵌 `Features/SitOnChairs/data/` 的 7 个数据文件并在构建前校验存在性。`BuildWebUI` 目标在构建前用 `npm ci` 与 `npm run build` 把 `webui/` 输出到 `src/WebUI/`，`DT_CopyWebUI` 在构建后复制到输出目录 `WebUI/`。`PackageReference` 为 `BepInEx.Analyzers`、`BepInEx.Core`、`BepInEx.PluginInfoProps`、`HarmonyX`。 |
 | `src/Plugin.cs` | BepInEx 入口，初始化配置目录与协程宿主，调用 `Engine.Load` 加载核心链并调用 `CommandRegistry.Load()` 注册命令；随后启动 `AutomationRunner`、`WebConsole` 与 MCP 桥接，三者各自按配置开关决定是否启动；订阅 `Application.quitting` 在退出时调用 `GamepadService.Stop`。 |
 | `src/Log.cs` | 标签化日志写入，维护全局与按标签的环形缓冲。 |
 | `src/Core/Engine/` | `Engine` 负责声明发现、配置绑定与补丁挂载；`FeatureLoader` 负责反射发现、Harmony 挂载与 Enabled 回调。 |
@@ -41,12 +41,13 @@ DT_Tools/
 | `src/Core/Log/` | 日志条目、命令会话标识与环形缓冲实现。 |
 | `src/Core/DtPaths.cs`、`src/Core/CoroutineHost.cs` | 配置目录路径与主线程协程宿主。 |
 | `src/Core/Reflect.cs`、`src/Core/Json/Json.cs` | 反射成员访问辅助与轻量 JSON 序列化。 |
-| `src/Features/` | 110 个功能目录、365 个源文件；每个目录按功能声明、补丁、运行时逻辑、状态与界面拆分。 |
+| `src/Features/` | 112 个功能目录、370 个源文件；每个目录按功能声明、补丁、运行时逻辑、状态与界面拆分。 |
 | `src/Features/BootProgress/` | 大厅启动拆帧：只在 `LobbyScene.OnAssetsLoaded` 前接管，按原顺序逐帧执行 Data、字体、Sound、Steam、Save、Inventory、P2P、大厅 UI、Voice；不减少初始化工作，不改变失败路径。 |
 | `src/Features/FakeHandItem/` | 伪造手持外观：纯客户端发送 `C_MODIFY_PLAYER`（`ChangeHandItem`）；优先级为真实 `Inventory.Hand` → 真实 `Inventory.Weapon`（发武器对象 ID 让它常驻显示）→ 配置 TargetDataId（用同 DataId 的真实物品对象 ID 伪造，来源依次为地面 `ItemHolder`、房主 `Server.Game.ItemManager.Items`、非房主 `Server.Game.ItemMirror`）；大厅/选角/生存均生效、任意阵营，保留存活/观战/附身/平板/状态门闩，大厅奖杯由原生 `PublicInfo.HandItemId` 直接展示时不覆盖；三态状态机避免重复发包；下拉数据源复用 `ItemPools.Full`（排除平板 4001、问号花 5001）；1015 与 1032/1033/1034 等风险项仅在下拉标签与日志提示，不阻止使用。 |
-| `src/Features/DoorLockServer/` | 锁门服务端功能：配置声明、放行身份枚举、门交互拦截与迁移恢复；使用 `Player.EraseStack`、`SpendEraseStack()`、`EraseCooltime`、`SendEraseState()`。 |
+| `src/Features/DoorLockServer/` | 锁门服务端功能：配置声明、放行身份枚举、门交互拦截与迁移恢复；0.2.6 官方移除擦除（Erase）系统后，锁门消费改为 MOD 自管冷却（按玩家记录 unscaledTime，换局清空，Interval=0 无冷却）。 |
 | `src/Features/SabotageButtonUnlock/` | 破坏按钮解锁功能：身份判定、按钮与冷却显示、按键输入、门锁客户端文案；通过反射调用 `DeviceBase.IsInteractSabotageState()`。 |
-| `src/Features/SteamQuitFix/` | 退出票据修复：本体 `SteamManager.OnApplicationQuit` 先调用 `SteamAPI.Shutdown`，`Managers.OnDestroy` 之后才取消 WebAPI 票据，触发 `Steamworks is not initialized` 并跳过 `_voice.OnDestroy`；补丁在关停前取消票据，并对关停后的 `InvalidOperationException` 兜底。 |
+| `src/Features/BanBoard/` | 封神榜（官方封禁名单查看，`FeatureSide.Both`，默认开启）：`SteamBanGuard.Tick` 后置补丁驱动 `BanBoardLogic`，分页下载 Steam 排行榜 BanList 并缓存；`WebConsole/Api/BanBoardApi` 提供 `/api/banboard/state`，WebUI「封神榜」（`apps/banboard/BanBoardApp.vue`）展示状态、搜索与自己在榜高亮。 |
+| `src/Features/BanBypass/` | 封禁防护（`FeatureSide.Both`，默认开启，两个子开关默认 true）：「无视自己的封禁」后置 `IsBanned` getter 为 false 并跳过票据校验；「公开自己的房间」前置 `IsListed` 恒返回 false，使原版进房/大厅可见/自踢链路放行。对未装 MOD 的客户端无效。 || `src/Features/SteamQuitFix/` | 退出票据修复：本体 `SteamManager.OnApplicationQuit` 先调用 `SteamAPI.Shutdown`，`Managers.OnDestroy` 之后才取消 WebAPI 票据，触发 `Steamworks is not initialized` 并跳过 `_voice.OnDestroy`；补丁在关停前取消票据，并对关停后的 `InvalidOperationException` 兜底。 |
 | `src/Features/WebTablet/` | 平板增强功能：聊天、线索、照片、拍照预算与对局状态的页面注入。 |
 | `src/Features/ChatHistory/` | 聊天历史导航；0.2.0 移除了密语频道，仅保留全局聊天与对讲机公开频道。 |
 | `src/Features/BlackKillNotify/` | 黑方击杀通报；0.2.0 密语改为无线电，客户端与房主均通过无线电通道发送战报。 |

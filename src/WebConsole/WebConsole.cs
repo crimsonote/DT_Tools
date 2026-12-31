@@ -173,6 +173,7 @@ namespace DT_Tools.WebConsole
             router.Add("GET", "/api/matchstats/state", Api.MatchStatsApi.HandleState);
             router.Add("POST", "/api/matchstats/clear", Api.MatchStatsApi.HandleClear);
             router.Add("POST", "/api/matchstats/remove", Api.MatchStatsApi.HandleRemove);
+            router.Add("GET", "/api/banboard/state", Api.BanBoardApi.HandleState);
             router.Add("GET", "/api/dummy/state", Api.DummyApi.HandleState);
             router.Add("GET", "/api/dummy/characters", Api.DummyApi.HandleCharacters);
             router.Add("POST", "/api/dummy/create", Api.DummyApi.HandleCreate);
